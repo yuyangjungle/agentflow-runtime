@@ -22,4 +22,17 @@ class HealthEndpointTest {
                 .expectBody()
                 .jsonPath("$.status").isEqualTo("UP");
     }
+
+    @Test
+    void landingPageExplainsTheRuntime() {
+        webTestClient.get()
+                .uri("/")
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().contentTypeCompatibleWith("text/html")
+                .expectBody(String.class)
+                .value(body -> org.assertj.core.api.Assertions.assertThat(body)
+                        .contains("AgentFlow Runtime")
+                        .contains("Feedback loop"));
+    }
 }

@@ -1,5 +1,7 @@
 # AgentFlow Runtime
 
+[![CI](https://github.com/yuyangjungle/agentflow-runtime/actions/workflows/ci.yml/badge.svg)](https://github.com/yuyangjungle/agentflow-runtime/actions/workflows/ci.yml)
+
 面向长任务的最小云原生 Agent 运行、调度与反馈平台。
 
 ## 项目目标
@@ -9,6 +11,17 @@
 ## 一句话数据流
 
 `POST /tasks -> 保存任务 -> 加入队列 -> Worker -> Agent/Tool -> 保存步骤与结果 -> Evaluator -> 查询任务与轨迹`
+
+## 快速开始
+
+```powershell
+mvn test
+mvn package
+docker compose up -d --build
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1
+```
+
+启动后访问 `http://localhost:8080/` 查看项目首页，访问 `/actuator/health` 查看 Runtime 健康状态。
 
 ## MVP 必须实现
 
@@ -31,7 +44,7 @@
 - Kubernetes 实际集群
 - 多智能体
 - 向量数据库与复杂 RAG
-- Web 前端
+- 复杂业务管理前端
 
 这些能力只在核心闭环通过后，以适配器或部署材料的方式加入。
 
@@ -42,9 +55,9 @@
 - Maven
 - H2
 - Spring Data JDBC
-- AgentScope Java（在核心状态机完成后接入）
+- 模型适配边界（Mock 与可选 DashScope/通义千问适配器）
 - JUnit 5
-- Swagger/OpenAPI
+- OpenAPI 3.0.3
 - Actuator
 
 ## 完成定义
@@ -80,6 +93,9 @@
 - 质量失败或运行失败自动沉淀为 Bad Case。
 - 本地 Prompt Registry 提供 `travel-agent:1.0.0` 与 `1.1.0`。
 - 同一任务回放已验证 v1 评测失败、v2 评测通过的数据反馈闭环。
+- 8 路并发创建请求已验证返回同一任务，仅发布一次调度消息。
+- Docker Compose 已完成容器构建、首页、健康检查和完整 Demo 回归。
+- GitHub Actions 在 Java 17 上执行测试、打包和容器构建。
 
 ## 当前外部依赖策略
 

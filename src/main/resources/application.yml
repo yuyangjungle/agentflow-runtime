@@ -30,6 +30,8 @@ logging:
     level: "%5p [taskId=%X{taskId:-},stepId=%X{stepId:-}]"
 
 agentflow:
+  security:
+    write-token: ${AGENTFLOW_WRITE_TOKEN:}
   model:
     provider: ${AGENTFLOW_MODEL_PROVIDER:mock}
     name: ${DASHSCOPE_MODEL:qwen-plus}
