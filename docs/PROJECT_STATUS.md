@@ -1,0 +1,115 @@
+# 项目状态与面试演示清单
+
+更新时间：2026-08-10
+
+## 结论
+
+核心闭环已经可以本地运行和演示。默认使用 Mock 模型和 Mock 天气工具，因此不依赖 API Key、云账号或外网。真实通义千问适配器已经实现，但未在没有用户密钥的情况下冒险调用。
+
+最新自动化验证结果：14 个测试，0 failures，0 errors，0 skipped。
+
+## 一分钟项目介绍
+
+AgentFlow Runtime 是一个面向长任务的最小 Agent 运行与反馈平台。API 接收任务后先通过 `requestId` 保证幂等，再把任务持久化并放入有界队列；异步 Worker 驱动显式状态机，调用模型与工具，记录每一步 trace，并对暂时性故障做有限重试。任务结束后，确定性 Evaluator 自动判断结果质量，把失败样本沉淀为 Bad Case，并通过 Prompt 版本回放展示数据反馈闭环。
+
+它重点回答的不是“如何做一个聊天页面”，而是“Agent 任务如何可靠运行、如何追踪、如何失败恢复、如何持续评测迭代”。
+
+## 技术栈及作用
+
+| 技术 | 当前用途 | 面试时的准确说法 |
+| --- | --- | --- |
+| Java 17 | 业务代码目标版本 | 服务端主语言 |
+| Spring Boot 3.5 | 应用装配、配置和生命周期 | 快速构建可运行服务 |
+| WebFlux / Netty | HTTP API | 当前接口层是响应式；JDBC 仍为阻塞式，生产化会隔离线程池或改 R2DBC |
+| Spring Data JDBC / JdbcTemplate | 数据访问 | 保持 SQL 和持久化行为透明 |
+| H2 | 本地任务、步骤、评测、Bad Case 存储 | 为一天 MVP 选择；生产环境应换 MySQL/PostgreSQL |
+| 有界内存队列 | API 与 Worker 解耦 | 本地演示用；生产应换 RocketMQ/Kafka 并实现可靠投递 |
+| Scheduled Worker | 异步任务消费 | 驱动状态机、工具执行、重试和评测 |
+| ModelClient 端口 | Mock/千问切换 | 用适配器隔离模型供应商 |
+| DashScope OpenAI-compatible API | 可选真实千问调用 | 已实现、未用真实 Key 联调 |
+| Docker / Compose | 镜像与本地部署材料 | 文件已提供；本机 Docker daemon 无响应，未声称镜像构建成功 |
+| Kubernetes YAML | Deployment、Service、ConfigMap、Secret 示例 | 已设计但没有可用集群，未声称部署成功 |
+| JUnit 5 / Spring Boot Test | 单元与集成测试 | 14 个测试全部通过 |
+| Actuator | 健康检查 | 提供 `/actuator/health` |
+
+## 和岗位 JD 的映射
+
+- 运行：显式任务状态机与异步 Worker。
+- 通信/调度：HTTP 接入、有界队列、消费者。
+- 存储：任务、执行步骤、评测结果和 Bad Case 持久化。
+- 上下文与 Prompt：本地 Prompt Registry 和版本选择。
+- 反馈处理：确定性评测、失败原因、Bad Case、版本回放。
+- 可观测：taskId/stepId 日志上下文、步骤耗时与错误码。
+- 高可用思考：有限重试、幂等键、优雅停机、健康检查，以及对当前单机限制的明确认识。
+
+## 五分钟演示
+
+在项目根目录执行：
+
+```powershell
+mvn spring-boot:start -q
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1
+mvn spring-boot:stop -q
+```
+
+脚本依次展示：
+
+1. Prompt v1：任务技术上成功，但评测因缺少证据和建议失败，进入 Bad Case。
+2. Prompt v2：同类任务成功且评测通过，形成版本迭代闭环。
+3. 暂时性故障：经历一次 `RETRYING` 后成功。
+4. Bad Case 查询：能够看到质量失败样本及原因。
+
+测试命令：
+
+```powershell
+mvn test
+```
+
+## 外部 API 与平台
+
+明晚稳定演示不需要接任何外部 API 或 App。
+
+若要演示真实千问，必须由用户自己提供 DashScope API Key，并设置：
+
+```powershell
+$env:AGENTFLOW_MODEL_PROVIDER = "qwen"
+$env:DASHSCOPE_API_KEY = "用户自己的密钥"
+$env:DASHSCOPE_BASE_URL = "用户所在地域/工作空间对应的兼容模式地址"
+$env:DASHSCOPE_MODEL = "qwen-plus"
+```
+
+不要把 Key 写入代码、README、Git 或截图。GitHub 只用于代码展示；当前仓库尚未提交、未绑定远端、未推送，发布需要用户明确授权。
+
+## AgentScope 的准确边界
+
+当前没有把 AgentScope 加入编译依赖。原因是核心运行时、状态机、工具、追踪和评测都由项目自己实现，更便于在面试中解释；同时当前网络未能完整下载 AgentScope 2.0.2 的 JAR 与传递依赖。下一步可以增加一个可选 AgentScope 适配器，但不能在当前版本中声称“已接入 AgentScope”。
+
+面试时可以说：
+
+> 我先把 Agent Runtime 的可靠执行和反馈闭环做成框架无关的核心，模型侧通过 ModelClient 解耦。后续可以把 AgentScope ReActAgent 放进适配层，而不改任务状态机、队列、trace 和 evaluator。
+
+## 当前限制与生产化路线
+
+当前只能安全运行单副本，因为 H2 和队列都是进程本地状态。生产化优先顺序：
+
+1. H2 换 MySQL/PostgreSQL。
+2. 本地队列换 RocketMQ/Kafka。
+3. 使用 Outbox 或事务消息解决“数据库提交成功但入队失败”的双写一致性。
+4. 引入租约、心跳、超时扫描和死信队列，恢复 Worker 崩溃中的任务。
+5. Nacos 管理配置和服务发现，Higress/MSE 承担网关鉴权、限流和模型路由。
+6. OpenTelemetry 补齐跨服务 trace 和指标。
+7. 再扩展 RAG、长期记忆、多 Agent 与 AgentScope 编排。
+
+## 最容易被追问的三个问题
+
+### 为什么不直接同步调用模型？
+
+模型和工具延迟不稳定，长连接会占用资源且客户端断开会使结果语义复杂。先持久化再异步执行，可以查询状态、重试和恢复，也方便限流与削峰。
+
+### 为什么现在不能多副本？
+
+本地队列和 H2 不共享，多副本会产生任务归属、重复消费和状态一致性问题。Deployment 暂设一个副本是诚实的安全边界；换共享数据库和消息队列后再横向扩展。
+
+### 如何保证任务不丢？
+
+当前版本只能通过“先落库、后入队”降低风险，但两步并非原子操作。生产方案是 Outbox：在同一数据库事务里写任务和事件，再由发布器可靠投递消息；消费者用 taskId/状态机做幂等处理。

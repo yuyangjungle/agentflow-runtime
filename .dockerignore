@@ -1,0 +1,7 @@
+.git
+.idea
+.vscode
+docs
+target/*.original
+target/surefire-reports
+*.log

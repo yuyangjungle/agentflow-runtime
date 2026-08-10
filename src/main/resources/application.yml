@@ -1,0 +1,39 @@
+spring:
+  application:
+    name: agentflow-runtime
+  datasource:
+    url: jdbc:h2:mem:agentflow;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  sql:
+    init:
+      mode: always
+
+server:
+  port: 8080
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+
+logging:
+  pattern:
+    level: "%5p [taskId=%X{taskId:-},stepId=%X{stepId:-}]"
+
+agentflow:
+  model:
+    provider: ${AGENTFLOW_MODEL_PROVIDER:mock}
+    name: ${DASHSCOPE_MODEL:qwen-plus}
+    base-url: ${DASHSCOPE_BASE_URL:http://localhost:9999/compatible-mode/v1}
+    api-key: ${DASHSCOPE_API_KEY:}
+  worker:
+    poll-delay-ms: 100

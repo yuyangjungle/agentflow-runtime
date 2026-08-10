@@ -1,0 +1,258 @@
+openapi: 3.0.3
+info:
+  title: AgentFlow Runtime API
+  version: 0.1.0
+  description: Observable asynchronous Agent task runtime API.
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: Tasks
+  - name: Evaluation
+  - name: Prompts
+paths:
+  /api/v1/tasks:
+    post:
+      tags: [Tasks]
+      summary: Create an idempotent Agent task
+      description: Reusing requestId returns the existing task rather than creating another task.
+      operationId: createTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTaskRequest'
+            example:
+              requestId: demo-001
+              userId: candidate
+              goal: Query Hangzhou weather and give travel advice
+              maxSteps: 4
+              timeoutSeconds: 60
+              promptVersion: travel-agent:1.1.0
+      responses:
+        '201':
+          description: Task created, or the existing idempotent task returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '503':
+          description: The bounded task queue is full
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/tasks/{taskId}:
+    get:
+      tags: [Tasks]
+      summary: Get task state and result
+      operationId: getTask
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '200':
+          description: Current task snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/tasks/{taskId}/steps:
+    get:
+      tags: [Tasks]
+      summary: Get persisted execution trace steps
+      operationId: getTaskSteps
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '200':
+          description: Ordered execution steps
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TaskStep'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/tasks/{taskId}/evaluation:
+    get:
+      tags: [Evaluation]
+      summary: Get deterministic evaluation result
+      operationId: getTaskEvaluation
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '200':
+          description: Evaluation result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationResult'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/bad-cases:
+    get:
+      tags: [Evaluation]
+      summary: List failed or low-quality cases
+      operationId: listBadCases
+      responses:
+        '200':
+          description: Bad cases ordered by repository implementation
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BadCase'
+  /api/v1/prompts:
+    get:
+      tags: [Prompts]
+      summary: List registered Prompt versions
+      operationId: listPrompts
+      responses:
+        '200':
+          description: Prompt definitions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PromptDefinition'
+  /actuator/health:
+    get:
+      summary: Application health probe
+      operationId: health
+      responses:
+        '200':
+          description: Spring Boot health response
+components:
+  parameters:
+    TaskId:
+      name: taskId
+      in: path
+      required: true
+      schema:
+        type: string
+  responses:
+    BadRequest:
+      description: Request validation failed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    NotFound:
+      description: Task or task resource was not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+  schemas:
+    CreateTaskRequest:
+      type: object
+      required: [requestId, userId, goal]
+      properties:
+        requestId:
+          type: string
+          maxLength: 128
+        userId:
+          type: string
+          maxLength: 128
+        goal:
+          type: string
+          maxLength: 4000
+        maxSteps:
+          type: integer
+          minimum: 1
+          maximum: 8
+          default: 4
+        timeoutSeconds:
+          type: integer
+          minimum: 1
+          maximum: 300
+          default: 60
+        failureMode:
+          type: string
+          enum: [NONE, WEATHER_TOOL_FAIL_ONCE, PERMANENT_TOOL_FAILURE]
+          default: NONE
+        promptVersion:
+          type: string
+          maxLength: 128
+    Task:
+      type: object
+      required: [taskId, requestId, userId, goal, status, currentStep, maxSteps, retryCount, promptVersion, modelName, createdAt, updatedAt]
+      properties:
+        taskId: {type: string}
+        requestId: {type: string}
+        userId: {type: string}
+        goal: {type: string}
+        status:
+          type: string
+          enum: [CREATED, QUEUED, RUNNING, WAITING_MODEL, WAITING_TOOL, RETRYING, SUCCEEDED, FAILED, CANCELLED]
+        currentStep: {type: integer}
+        maxSteps: {type: integer}
+        retryCount: {type: integer}
+        result: {type: string, nullable: true}
+        errorCode: {type: string, nullable: true}
+        promptVersion: {type: string}
+        modelName: {type: string}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+    TaskStep:
+      type: object
+      properties:
+        stepId: {type: string}
+        sequence: {type: integer}
+        actionType: {type: string}
+        toolName: {type: string, nullable: true}
+        inputSummary: {type: string, nullable: true}
+        outputSummary: {type: string, nullable: true}
+        status: {type: string}
+        durationMs: {type: integer, format: int64}
+        retryCount: {type: integer}
+        createdAt: {type: string, format: date-time}
+    EvaluationResult:
+      type: object
+      properties:
+        evaluationId: {type: string}
+        taskId: {type: string}
+        passed: {type: boolean}
+        resultNotEmpty: {type: boolean}
+        requiredToolUsed: {type: boolean}
+        containsEvidence: {type: boolean}
+        containsAdvice: {type: boolean}
+        withinStepBudget: {type: boolean}
+        failureReasons:
+          type: array
+          items: {type: string}
+        createdAt: {type: string, format: date-time}
+    BadCase:
+      type: object
+      properties:
+        badCaseId: {type: string}
+        taskId: {type: string}
+        category: {type: string}
+        reason: {type: string}
+        traceSnapshot: {type: string, nullable: true}
+        promptVersion: {type: string}
+        modelName: {type: string}
+        createdAt: {type: string, format: date-time}
+    PromptDefinition:
+      type: object
+      properties:
+        name: {type: string}
+        version: {type: string}
+        template: {type: string}
+        active: {type: boolean}
+    ApiError:
+      type: object
+      properties:
+        code: {type: string}
+        message: {type: string}
+        details:
+          type: array
+          items: {type: string}
+        timestamp: {type: string, format: date-time}

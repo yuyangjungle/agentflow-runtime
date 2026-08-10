@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: agentflow-runtime-config
+data:
+  AGENTFLOW_MODEL_PROVIDER: "mock"
+  DASHSCOPE_MODEL: "qwen-plus"
