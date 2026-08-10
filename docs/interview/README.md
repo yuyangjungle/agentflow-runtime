@@ -4,17 +4,19 @@
 
 ## 今晚最小使用顺序
 
-1. 读 [`01_PROJECT_PITCH.md`](01_PROJECT_PITCH.md)，练熟 30 秒和 2 分钟版本。
-2. 按 [`02_DEMO_SCRIPT.md`](02_DEMO_SCRIPT.md) 实际演示一次。
-3. 读 [`03_ARCHITECTURE_DEFENSE.md`](03_ARCHITECTURE_DEFENSE.md)，能解释 Outbox、原子 claim、重启恢复和边界。
-4. 从 [`04_QUESTION_BANK.md`](04_QUESTION_BANK.md) 先练标记为“必会”的题。
-5. 用 [`05_CODING_CRASH_COURSE.md`](05_CODING_CRASH_COURSE.md) 练最小 Java coding 生存线。
-6. 面试前看 [`06_ONE_PAGE_CHEATSHEET.md`](06_ONE_PAGE_CHEATSHEET.md)。
+1. 先读 [`00_MORNING_HANDOFF.md`](00_MORNING_HANDOFF.md)，确认最终事实、演示和边界。
+2. 读 [`01_PROJECT_PITCH.md`](01_PROJECT_PITCH.md)，练熟 30 秒和 2 分钟版本。
+3. 按 [`02_DEMO_SCRIPT.md`](02_DEMO_SCRIPT.md) 实际演示一次。
+4. 读 [`03_ARCHITECTURE_DEFENSE.md`](03_ARCHITECTURE_DEFENSE.md)，能解释 Outbox、原子 claim、重启恢复和边界。
+5. 从 [`04_QUESTION_BANK.md`](04_QUESTION_BANK.md) 先练标记为“必会”的题。
+6. 用 [`05_CODING_CRASH_COURSE.md`](05_CODING_CRASH_COURSE.md) 练最小 Java coding 生存线。
+7. 面试前看 [`06_ONE_PAGE_CHEATSHEET.md`](06_ONE_PAGE_CHEATSHEET.md)。
 
 ## 文件说明
 
 | 文件 | 用途 |
 |---|---|
+| `00_MORNING_HANDOFF.md` | 最终事实、60 分钟复习、演示、JD 映射与 PR 顺序 |
 | `01_PROJECT_PITCH.md` | 30 秒、2 分钟、5 分钟项目介绍与简历表述 |
 | `02_DEMO_SCRIPT.md` | 稳定演示、异常预案、每一步该讲什么 |
 | `03_ARCHITECTURE_DEFENSE.md` | 设计取舍、可靠性语义、生产化边界 |
