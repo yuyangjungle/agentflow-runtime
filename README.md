@@ -113,5 +113,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1
 当前运行不需要模型 Key、天气 API、云数据库或云账号。Outbox 已在 H2 上真实实现；RocketMQ 仍是可替换的下游传输，不是可靠性的唯一来源。真实通义千问、AgentScope Java、Nacos、RocketMQ、Higress 和 Kubernetes 后续按适配器逐步接入。
 
 可靠投递原理、崩溃窗口矩阵与面试讲法见 [`docs/RELIABLE_DISPATCH.md`](docs/RELIABLE_DISPATCH.md)。
+完整面试作战包（项目介绍、演示、追问题库、Coding 速补与模拟面试）见 [`docs/interview/README.md`](docs/interview/README.md)。
 
 通义千问适配器已提供，但默认不启用。将 `AGENTFLOW_MODEL_PROVIDER` 设为 `qwen` 并配置 `DASHSCOPE_API_KEY`、`DASHSCOPE_BASE_URL` 后才会访问百炼 OpenAI 兼容接口。Mock与真实模型共享同一`ModelClient`边界。
