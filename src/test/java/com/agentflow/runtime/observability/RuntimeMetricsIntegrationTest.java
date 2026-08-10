@@ -42,7 +42,9 @@ class RuntimeMetricsIntegrationTest {
                 .contains("agentflow_tasks_completion_seconds_count")
                 .contains("agentflow_queue_depth")
                 .contains("agentflow_worker_active")
-                .contains("agentflow_outbox_relay_attempts_total");
+                .contains("agentflow_outbox_relay_attempts_total")
+                .contains("agentflow_agent_decisions_total")
+                .contains("agentflow_agent_tool_calls_total");
     }
 
     private AgentTask awaitTerminal(String taskId, Duration timeout) {

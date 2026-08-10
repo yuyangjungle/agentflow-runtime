@@ -24,7 +24,7 @@ POST -> requestId -> task + outbox (one tx)
 
 ## 证据
 
-- 41 tests / 0 failures。
+- 48 tests / 0 failures。
 - task + outbox 强制回滚测试。
 - 8 路并发 claim 只有 1 个成功。
 - queue full 指数退避。
@@ -35,7 +35,8 @@ POST -> requestId -> task + outbox (one tx)
 ## 边界
 
 - 单实例，H2，本地队列。
-- 一轮 tool-action-answer，不是完整 ReAct。
+- 有界 tool-action-observation 循环；不是开放式自治/反思/多智能体。
+- 千问 HTTP 契约已验证；无 Key，未做真实调用。
 - 没有真实 RocketMQ/Nacos/ACK。
 - 外部副作用不是 exactly-once。
 - WebFlux + JDBC，不是全链路 reactive。

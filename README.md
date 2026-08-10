@@ -33,7 +33,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1
 2. 查询任务状态、结果和执行轨迹。
 3. 显式任务状态机。
 4. Transactional Outbox 可靠任务投递、租约重投与 Worker 原子 claim。
-5. 保存最大步骤、任务级超时和重试预算；当前 MVP 是单 Tool step，完整多步 Agent loop 尚未实现。
+5. 保存最大步骤、任务级超时和重试预算；执行有界的模型决策—工具—观察循环，支持复合目标和步骤预算终止。
 6. 天气工具和计算器工具。
 7. H2 持久化任务、步骤和评测结果。
 8. 确定性规则评测与 Bad Case 记录。
@@ -109,7 +109,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1
 - 未知 Worker 异常会持久化失败轨迹并进入 `FAILED`，不会永久卡在中间状态。
 - `/api/v1/runtime/outbox` 可查询积压、投递中、已消费、失败和投递次数。
 - 启动恢复会补齐 v0.1 历史数据中没有活动 Outbox 的 `QUEUED` 任务。
-- Docker Compose 已完成容器构建、首页、健康检查和完整 Demo 回归；共 41 项自动化测试。
+- Docker Compose 已完成容器构建、首页、健康检查和完整 Demo 回归；共 48 项自动化测试。
 - kind Kubernetes 1.34 已完成真实 rollout、PVC、探针、Token、非 root/只读根目录、任务执行与 Pod 自愈验证。
 - GitHub Actions 在 Java 17 上执行测试、打包和容器构建。
 
@@ -119,6 +119,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1
 
 可靠投递原理、崩溃窗口矩阵与面试讲法见 [`docs/RELIABLE_DISPATCH.md`](docs/RELIABLE_DISPATCH.md)。
 Kubernetes 一键验证、资源取舍与故障排查见 [`docs/KUBERNETES_RUNBOOK.md`](docs/KUBERNETES_RUNBOOK.md)。
+有界 Agent loop、千问 JSON 决策协议与验证边界见 [`docs/AGENT_LOOP_AND_QWEN.md`](docs/AGENT_LOOP_AND_QWEN.md)。
 完整面试作战包（项目介绍、演示、追问题库、Coding 速补与模拟面试）见 [`docs/interview/README.md`](docs/interview/README.md)。
 
-通义千问适配器已提供，但默认不启用。将 `AGENTFLOW_MODEL_PROVIDER` 设为 `qwen` 并配置 `DASHSCOPE_API_KEY`、`DASHSCOPE_BASE_URL` 后才会访问百炼 OpenAI 兼容接口。Mock与真实模型共享同一`ModelClient`边界。
+通义千问适配器已提供，但默认不启用。将 `AGENTFLOW_MODEL_PROVIDER` 设为 `qwen` 并配置 `DASHSCOPE_API_KEY` 后才会访问百炼 OpenAI 兼容接口；默认北京地址可由 `DASHSCOPE_BASE_URL` 覆盖。Mock 与真实模型共享同一 `ModelClient` 决策边界。当前已完成本地 HTTP 契约验证；因工作区没有 Key，未声称真实千问调用成功。

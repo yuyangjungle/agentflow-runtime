@@ -22,6 +22,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 @Component
@@ -100,42 +102,61 @@ public class AgentWorker {
         Instant deadline = task.createdAt().plusSeconds(task.timeoutSeconds());
         Instant started = clock.instant();
         String toolName = null;
+        List<ToolObservation> observations = successfulObservations(taskId);
 
         try {
-            toolName = timedExecution.call("tool selection", remaining(deadline),
-                    () -> modelClient.chooseTool(task.goal()));
-            String selectedTool = toolName;
-            transactions.executeWithoutResult(ignored -> {
-                task.transitionTo(TaskStatus.WAITING_TOOL, clock.instant());
-                taskRepository.update(task);
-            });
+            while (true) {
+                transactions.executeWithoutResult(ignored -> {
+                    task.transitionTo(TaskStatus.WAITING_MODEL, clock.instant());
+                    taskRepository.update(task);
+                });
+                Duration modelBudget = remaining(deadline);
+                List<ToolObservation> decisionContext = List.copyOf(observations);
+                AgentDecision decision = timedExecution.call("model decision", modelBudget,
+                        () -> modelClient.decide(task.goal(), decisionContext,
+                                task.promptVersion(), modelBudget));
+                metrics.agentDecision(decision.type().name().toLowerCase());
 
-            injectFailureIfRequested(task);
-            started = clock.instant();
-            String toolOutput = timedExecution.call("tool execution", remaining(deadline),
-                    () -> toolRegistry.required(selectedTool).execute(task.goal()));
-            task.advanceStep(clock.instant());
-            Instant toolStarted = started;
-            transactions.executeWithoutResult(ignored -> {
-                stepRepository.insert(toolStep(task, selectedTool, task.goal(), toolOutput,
-                        "SUCCEEDED", toolStarted));
-                task.transitionTo(TaskStatus.RUNNING, clock.instant());
-                task.transitionTo(TaskStatus.WAITING_MODEL, clock.instant());
-                taskRepository.update(task);
-            });
+                if (decision.type() == AgentDecision.Type.FINAL) {
+                    transactions.executeWithoutResult(ignored -> {
+                        task.transitionTo(TaskStatus.RUNNING, clock.instant());
+                        task.complete(decision.answer(), clock.instant());
+                        taskRepository.update(task);
+                        evaluator.evaluate(task);
+                    });
+                    metrics.taskCompleted("succeeded", Duration.between(task.createdAt(), clock.instant()));
+                    log.info("Task completed with steps={} retries={}", task.currentStep(), task.retryCount());
+                    return;
+                }
 
-            Duration modelBudget = remaining(deadline);
-            String answer = timedExecution.call("model answer generation", modelBudget,
-                    () -> modelClient.generateAnswer(task.goal(), selectedTool, toolOutput,
-                            task.promptVersion(), modelBudget));
-            transactions.executeWithoutResult(ignored -> {
-                task.transitionTo(TaskStatus.RUNNING, clock.instant());
-                task.complete(answer, clock.instant());
-                taskRepository.update(task);
-                evaluator.evaluate(task);
-            });
-            metrics.taskCompleted("succeeded", Duration.between(task.createdAt(), clock.instant()));
-            log.info("Task completed with tool={} steps={} retries={}", toolName, task.currentStep(), task.retryCount());
+                if (task.currentStep() >= task.maxSteps()) {
+                    metrics.stepBudgetExhausted();
+                    throw new StepBudgetExceededException(task.maxSteps());
+                }
+                toolName = decision.toolName();
+                String selectedTool = toolName;
+                String toolInput = decision.toolInput();
+                transactions.executeWithoutResult(ignored -> {
+                    task.transitionTo(TaskStatus.RUNNING, clock.instant());
+                    task.transitionTo(TaskStatus.WAITING_TOOL, clock.instant());
+                    taskRepository.update(task);
+                });
+
+                injectFailureIfRequested(task);
+                started = clock.instant();
+                String toolOutput = timedExecution.call("tool execution", remaining(deadline),
+                        () -> toolRegistry.required(selectedTool).execute(toolInput));
+                Instant toolStarted = started;
+                transactions.executeWithoutResult(ignored -> {
+                    task.advanceStep(clock.instant());
+                    stepRepository.insert(toolStep(task, selectedTool, toolInput, toolOutput,
+                            "SUCCEEDED", toolStarted));
+                    task.transitionTo(TaskStatus.RUNNING, clock.instant());
+                    taskRepository.update(task);
+                });
+                observations.add(new ToolObservation(selectedTool, toolInput, toolOutput));
+                metrics.toolCompleted(selectedTool);
+            }
         } catch (TemporaryExecutionException exception) {
             String failedTool = toolName;
             Instant failedStarted = started;
@@ -151,9 +172,21 @@ public class AgentWorker {
             }
         } catch (TaskDeadlineExceededException exception) {
             failPermanently(taskId, toolName, started, "TASK_TIMEOUT", exception);
+        } catch (StepBudgetExceededException exception) {
+            failPermanently(taskId, toolName, started, "STEP_BUDGET_EXCEEDED", exception);
         } catch (RuntimeException exception) {
             failPermanently(taskId, toolName, started, "UNEXPECTED_WORKER_ERROR", exception);
         }
+    }
+
+    private List<ToolObservation> successfulObservations(String taskId) {
+        List<ToolObservation> observations = new ArrayList<>();
+        stepRepository.findByTaskId(taskId).stream()
+                .filter(step -> step.actionType() == TaskActionType.TOOL)
+                .filter(step -> "SUCCEEDED".equals(step.status()))
+                .forEach(step -> observations.add(
+                        new ToolObservation(step.toolName(), step.inputSummary(), step.outputSummary())));
+        return observations;
     }
 
     private AgentTask claim(String taskId) {
@@ -259,6 +292,12 @@ public class AgentWorker {
 
         private String getCode() {
             return code;
+        }
+    }
+
+    private static final class StepBudgetExceededException extends RuntimeException {
+        private StepBudgetExceededException(int maxSteps) {
+            super("Agent requested another tool after maxSteps=" + maxSteps);
         }
     }
 }

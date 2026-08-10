@@ -49,9 +49,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1
 
 讲：
 
-> API 返回的是已接纳任务，不同步等模型。Worker 异步驱动状态机，模型和工具 IO 在数据库事务外，状态与 trace 用短事务保存。脚本展示 Prompt v1 质量失败、v2 通过、暂时故障重试和 Bad Case 查询。
+> API 返回的是已接纳任务，不同步等模型。Worker 异步驱动状态机，模型和工具 IO 在数据库事务外，状态与 trace 用短事务保存。脚本展示 Prompt v1 质量失败、v2 通过、暂时故障重试、天气→计算器复合任务和 Bad Case 查询。
 
-如果输出太长，只指出：`taskId`、`status`、`retryCount`、`steps`、`evaluation.passed`。
+如果输出太长，只指出：`taskId`、`status`、`retryCount`、`Tools`（复合任务为 `weather(SUCCEEDED) -> calculator(SUCCEEDED)`）、`evaluation.passed`。
 
 ## 1:40—2:40 Outbox 指标
 

@@ -6,7 +6,7 @@
 
 核心闭环已经可以本地运行和演示。默认使用 Mock 模型和 Mock 天气工具，因此不依赖 API Key、云账号或外网。真实通义千问适配器已经实现，但未在没有用户密钥的情况下冒险调用。
 
-最新自动化验证结果：41 个测试，0 failures，0 errors，0 skipped。
+最新自动化验证结果：48 个测试，0 failures，0 errors，0 skipped。
 
 ## 一分钟项目介绍
 
@@ -26,10 +26,11 @@ AgentFlow Runtime 是一个面向长任务的最小 Agent 运行与反馈平台�
 | Transactional Outbox + 有界内存队列 | 可靠投递事实与 Worker 唤醒 | 已实现 at-least-once 与原子 claim；生产下游换 RocketMQ |
 | Scheduled dispatcher + bounded Worker pool | 异步任务消费 | 批量分发到固定四线程池，驱动状态机、工具执行、重试和评测，并以有界队列施加背压 |
 | ModelClient 端口 | Mock/千问切换 | 用适配器隔离模型供应商 |
-| DashScope OpenAI-compatible API | 可选真实千问调用 | 已实现、未用真实 Key 联调 |
+| 有界 Agent loop | 模型决策、工具执行、观察反馈、最终回答 | 支持复合目标与 `maxSteps` 硬终止；不存储思维链，不声称开放式自治 |
+| DashScope OpenAI-compatible API | 可选真实千问调用 | JSON 决策、Bearer、超时和非法响应已做本地契约测试；无 Key，未声称真实调用成功 |
 | Docker / Compose | 镜像与本地部署材料 | 已实际完成镜像构建、容器启动、健康检查、生产配置和持久化重启验证 |
 | Kubernetes / kind | Deployment、Service、ConfigMap、Secret、PVC 与探针 | 已在 kind Kubernetes 1.34 完成 rollout、鉴权任务、非 root/只读根目录、Pod 自愈和 PVC 数据存续验证；仍是单节点单副本，不声称生产高可用 |
-| JUnit 5 / Spring Boot Test | 单元与集成测试 | 41 个测试全部通过；覆盖事务回滚、投递失败、租约重投、并发 claim、旧数据补偿、重启恢复、Worker 并发、Prometheus 指标与 Kubernetes PVC/安全结构 |
+| JUnit 5 / Spring Boot Test | 单元与集成测试 | 48 个测试全部通过；覆盖事务回滚、投递失败、租约重投、并发 claim、旧数据补偿、重启恢复、Worker 并发、Agent loop、千问契约、Prometheus 与 Kubernetes |
 | Actuator + Micrometer Prometheus | 健康检查与运行指标 | 提供 `/actuator/health`、任务吞吐/耗时、Worker 队列及 Outbox 投递指标 |
 
 ## 和岗位 JD 的映射
@@ -38,6 +39,7 @@ AgentFlow Runtime 是一个面向长任务的最小 Agent 运行与反馈平台�
 - 通信/调度：HTTP 接入、Transactional Outbox、Relay、有界唤醒队列、原子消费者。
 - 存储：任务、执行步骤、评测结果和 Bad Case 持久化。
 - 上下文与 Prompt：本地 Prompt Registry 和版本选择。
+- Agent 编排：模型每轮选择 allowlist 工具或结束，成功观察持久化并可在重试/恢复后重建。
 - 反馈处理：确定性评测、失败原因、Bad Case、版本回放。
 - 可观测：taskId/stepId 日志上下文、步骤耗时与错误码、Prometheus Counter/Timer/Gauge。
 - 性能证据：同约束三轮本地压测中，完成吞吐中位数从 8.24 提升至 28.27 tasks/s（3.43x），P95 从 21.45 s 降至 4.80 s；明确不外推为生产容量。
@@ -75,7 +77,7 @@ mvn test
 ```powershell
 $env:AGENTFLOW_MODEL_PROVIDER = "qwen"
 $env:DASHSCOPE_API_KEY = "用户自己的密钥"
-$env:DASHSCOPE_BASE_URL = "用户所在地域/工作空间对应的兼容模式地址"
+$env:DASHSCOPE_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 $env:DASHSCOPE_MODEL = "qwen-plus"
 ```
 
@@ -123,4 +125,4 @@ $env:DASHSCOPE_MODEL = "qwen-plus"
 - Worker 使用显式短事务 claim/保存状态，模型和工具调用不跨数据库事务。
 - `timeoutSeconds` 现在限制从任务创建开始的 wall-clock 时间，超时会取消执行并持久化 `TASK_TIMEOUT`。
 - 未知 Worker 异常会落失败步骤、错误码和评测结果，不再只记录日志后把任务遗留在中间状态。
-- 当前执行仍固定为单 Tool step；`maxSteps` 已建模和校验，但完整多步 Agent loop 尚未实现。
+- 当前已实现有界的决策—工具—观察循环，`maxSteps` 限制工具调用次数；尚未实现反思、自我纠错、多智能体或开放式长期规划。

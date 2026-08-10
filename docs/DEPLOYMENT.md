@@ -25,7 +25,7 @@ Required environment variables:
 ```text
 AGENTFLOW_MODEL_PROVIDER=qwen
 DASHSCOPE_API_KEY=<secret>
-DASHSCOPE_BASE_URL=https://<WorkspaceId>.cn-beijing.maas.aliyuncs.com/compatible-mode/v1
+DASHSCOPE_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
 DASHSCOPE_MODEL=qwen-plus
 ```
 
