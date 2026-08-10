@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: runtime
-          image: agentflow-runtime:0.1.0
+          image: agentflow-runtime:0.2.0
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

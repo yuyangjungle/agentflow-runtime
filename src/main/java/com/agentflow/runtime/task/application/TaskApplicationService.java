@@ -4,8 +4,8 @@ import com.agentflow.runtime.task.domain.AgentTask;
 import com.agentflow.runtime.task.domain.FailureMode;
 import com.agentflow.runtime.task.domain.TaskStatus;
 import com.agentflow.runtime.task.port.TaskRepository;
-import com.agentflow.runtime.execution.AfterCommitTaskPublisher;
 import com.agentflow.runtime.execution.ModelClient;
+import com.agentflow.runtime.outbox.OutboxRepository;
 import com.agentflow.runtime.prompt.PromptDefinition;
 import com.agentflow.runtime.prompt.PromptRegistry;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,20 +22,20 @@ public class TaskApplicationService {
     private static final int DEFAULT_MAX_RETRIES = 2;
     private final TaskRepository taskRepository;
     private final Clock clock;
-    private final AfterCommitTaskPublisher taskPublisher;
+    private final OutboxRepository outboxRepository;
     private final PromptRegistry promptRegistry;
     private final ModelClient modelClient;
 
     @Autowired
-    public TaskApplicationService(TaskRepository taskRepository, AfterCommitTaskPublisher taskPublisher,
+    public TaskApplicationService(TaskRepository taskRepository, OutboxRepository outboxRepository,
                                   PromptRegistry promptRegistry, ModelClient modelClient) {
-        this(taskRepository, taskPublisher, promptRegistry, modelClient, Clock.systemUTC());
+        this(taskRepository, outboxRepository, promptRegistry, modelClient, Clock.systemUTC());
     }
 
-    TaskApplicationService(TaskRepository taskRepository, AfterCommitTaskPublisher taskPublisher,
+    TaskApplicationService(TaskRepository taskRepository, OutboxRepository outboxRepository,
                            PromptRegistry promptRegistry, ModelClient modelClient, Clock clock) {
         this.taskRepository = taskRepository;
-        this.taskPublisher = taskPublisher;
+        this.outboxRepository = outboxRepository;
         this.promptRegistry = promptRegistry;
         this.modelClient = modelClient;
         this.clock = clock;
@@ -70,7 +70,7 @@ public class TaskApplicationService {
         task.transitionTo(TaskStatus.QUEUED, now);
         AgentTask persisted = taskRepository.insert(task);
         if (persisted.taskId().equals(task.taskId())) {
-            taskPublisher.publish(persisted.taskId());
+            outboxRepository.appendTaskDispatch(persisted.taskId(), now);
         }
         return persisted;
     }

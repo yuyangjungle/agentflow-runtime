@@ -2,7 +2,7 @@ spring:
   application:
     name: agentflow-runtime
   datasource:
-    url: jdbc:h2:mem:agentflow;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    url: "${AGENTFLOW_DATASOURCE_URL:jdbc:h2:mem:agentflow-${random.uuid};MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE}"
     driver-class-name: org.h2.Driver
     username: sa
     password:
@@ -39,5 +39,11 @@ agentflow:
     api-key: ${DASHSCOPE_API_KEY:}
   worker:
     poll-delay-ms: 100
+    initial-delay-ms: 0
     execution-threads: 4
     execution-queue-capacity: 32
+  outbox:
+    relay-delay-ms: 100
+    initial-delay-ms: 0
+    acknowledgement-timeout-ms: 5000
+    batch-size: 100

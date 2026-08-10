@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: AgentFlow Runtime API
-  version: 0.1.0
+  version: 0.2.0
   description: Observable asynchronous Agent task runtime API.
 servers:
   - url: http://localhost:8080
@@ -9,6 +9,7 @@ tags:
   - name: Tasks
   - name: Evaluation
   - name: Prompts
+  - name: Runtime
 paths:
   /api/v1/tasks:
     post:
@@ -123,6 +124,18 @@ paths:
       responses:
         '200':
           description: Spring Boot health response
+  /api/v1/runtime/outbox:
+    get:
+      tags: [Runtime]
+      summary: Observe reliable-dispatch backlog and attempts
+      operationId: getOutboxSnapshot
+      responses:
+        '200':
+          description: Current Outbox dispatch snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OutboxSnapshot'
 components:
   parameters:
     TaskId:
@@ -241,6 +254,17 @@ components:
         version: {type: string}
         template: {type: string}
         active: {type: boolean}
+    OutboxSnapshot:
+      type: object
+      properties:
+        pendingEvents: {type: integer, format: int64}
+        dispatchedEvents: {type: integer, format: int64}
+        consumedEvents: {type: integer, format: int64}
+        failedEvents: {type: integer, format: int64}
+        totalDispatchAttempts: {type: integer, format: int64}
+        oldestOutstandingAt: {type: string, format: date-time, nullable: true}
+        oldestOutstandingAgeMs: {type: integer, format: int64}
+        observedAt: {type: string, format: date-time}
     ApiError:
       type: object
       properties:

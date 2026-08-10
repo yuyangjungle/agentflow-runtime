@@ -10,7 +10,7 @@
 
 ## 一句话数据流
 
-`POST /tasks -> 保存任务 -> 加入队列 -> Worker -> Agent/Tool -> 保存步骤与结果 -> Evaluator -> 查询任务与轨迹`
+`POST /tasks -> 同事务保存任务与 Outbox -> Relay 唤醒 -> Worker 原子 claim -> Agent/Tool -> 保存结果 -> Evaluator`
 
 ## 快速开始
 
@@ -28,7 +28,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1
 1. 使用 `requestId` 幂等创建任务。
 2. 查询任务状态、结果和执行轨迹。
 3. 显式任务状态机。
-4. API 与 Worker 解耦的异步执行。
+4. Transactional Outbox 可靠任务投递、租约重投与 Worker 原子 claim。
 5. 保存最大步骤、任务级超时和重试预算；当前 MVP 是单 Tool step，完整多步 Agent loop 尚未实现。
 6. 天气工具和计算器工具。
 7. H2 持久化任务、步骤和评测结果。
@@ -84,7 +84,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1
 - H2 任务与步骤持久化。
 - `requestId` 幂等创建任务。
 - HTTP 创建、查询任务和查询步骤轨迹。
-- 本地有界队列与异步 Worker。
+- 数据库 Outbox、Relay、本地有界唤醒队列与异步 Worker。
 - Mock 模型选择天气或计算器工具。
 - 临时故障有限重试后成功。
 - 永久故障耗尽重试预算后失败。
@@ -94,16 +94,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1
 - 本地 Prompt Registry 提供 `travel-agent:1.0.0` 与 `1.1.0`。
 - 同一任务回放已验证 v1 评测失败、v2 评测通过的数据反馈闭环。
 - 8 路并发创建请求已验证返回同一任务，仅发布一次调度消息。
-- 本地队列消息只在数据库事务提交后发布，避免 Worker 读到尚未提交的任务。
+- 任务与 Outbox 事件在同一数据库事务落库，不存在“任务成功但事件未写入”的双写窗口。
+- Relay 使用确认租约重复投递；队列满时指数退避，未确认事件到期后重新进入投递。
+- Worker 通过 `UPDATE ... WHERE status='QUEUED'` 原子 claim，重复消息只有一个执行者。
+- Worker claim 与 Outbox `CONSUMED` 确认在同一短事务完成。
+- 单实例异常退出后，启动恢复器会把 `RUNNING/WAITING/RETRYING` 任务重新排队并写入新 Outbox 事件。
 - 模型与工具调用运行在数据库事务之外；状态写入使用短事务。
 - `timeoutSeconds` 作为整个任务的 wall-clock deadline，超时会中断当前执行并落为 `TASK_TIMEOUT`。
 - `FAILED` 是不可逆终态；人工重放应创建新的 task/attempt，而不是静默复活旧任务。
 - 未知 Worker 异常会持久化失败轨迹并进入 `FAILED`，不会永久卡在中间状态。
-- Docker Compose 已完成容器构建、首页、健康检查和完整 Demo 回归；共 30 项自动化测试。
+- `/api/v1/runtime/outbox` 可查询积压、投递中、已消费、失败和投递次数。
+- 启动恢复会补齐 v0.1 历史数据中没有活动 Outbox 的 `QUEUED` 任务。
+- Docker Compose 已完成容器构建、首页、健康检查和完整 Demo 回归；共 38 项自动化测试。
 - GitHub Actions 在 Java 17 上执行测试、打包和容器构建。
 
 ## 当前外部依赖策略
 
-当前运行不需要模型 Key、天气 API、云数据库或云账号。真实通义千问、AgentScope Java、Nacos、RocketMQ、Higress 和 Kubernetes 将在核心反馈闭环稳定后按适配器逐步接入，避免外部服务影响基础演示。
+当前运行不需要模型 Key、天气 API、云数据库或云账号。Outbox 已在 H2 上真实实现；RocketMQ 仍是可替换的下游传输，不是可靠性的唯一来源。真实通义千问、AgentScope Java、Nacos、RocketMQ、Higress 和 Kubernetes 后续按适配器逐步接入。
+
+可靠投递原理、崩溃窗口矩阵与面试讲法见 [`docs/RELIABLE_DISPATCH.md`](docs/RELIABLE_DISPATCH.md)。
 
 通义千问适配器已提供，但默认不启用。将 `AGENTFLOW_MODEL_PROVIDER` 设为 `qwen` 并配置 `DASHSCOPE_API_KEY`、`DASHSCOPE_BASE_URL` 后才会访问百炼 OpenAI 兼容接口。Mock与真实模型共享同一`ModelClient`边界。

@@ -11,6 +11,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.List;
 
 @Repository
 public class JdbcTaskRepository implements TaskRepository {
@@ -64,6 +65,31 @@ public class JdbcTaskRepository implements TaskRepository {
             throw new IllegalStateException("Expected to update one task, updated=" + rows);
         }
         return task;
+    }
+
+    @Override
+    public Optional<AgentTask> claimQueued(String taskId, Instant claimedAt) {
+        int rows = jdbcTemplate.update("""
+                UPDATE agent_task
+                   SET status = ?, updated_at = ?
+                 WHERE task_id = ? AND status = ?
+                """, TaskStatus.RUNNING.name(), claimedAt, taskId, TaskStatus.QUEUED.name());
+        return rows == 1 ? findById(taskId) : Optional.empty();
+    }
+
+    @Override
+    public List<String> recoverInterrupted(Instant recoveredAt) {
+        List<String> candidates = jdbcTemplate.queryForList("""
+                SELECT task_id FROM agent_task
+                 WHERE status IN (?, ?, ?, ?)
+                """, String.class, TaskStatus.RUNNING.name(), TaskStatus.WAITING_MODEL.name(),
+                TaskStatus.WAITING_TOOL.name(), TaskStatus.RETRYING.name());
+        return candidates.stream().filter(taskId -> jdbcTemplate.update("""
+                UPDATE agent_task SET status = ?, updated_at = ?
+                 WHERE task_id = ? AND status IN (?, ?, ?, ?)
+                """, TaskStatus.QUEUED.name(), recoveredAt, taskId, TaskStatus.RUNNING.name(),
+                TaskStatus.WAITING_MODEL.name(), TaskStatus.WAITING_TOOL.name(),
+                TaskStatus.RETRYING.name()) == 1).toList();
     }
 
     @Override

@@ -2,7 +2,7 @@
 
 ## Two-minute introduction
 
-AgentFlow Runtime is a minimal platform for durable and observable Agent tasks. The API first enforces request idempotency, persists the task, and publishes it to a bounded queue after commit. A Worker executes one controlled model-tool step, persists the trace, enforces a task deadline and bounded retries, and evaluates terminal results. Failed quality checks are stored as Bad Cases with model, Prompt version, and trace metadata. The same case can be replayed against Prompt v1 and v2 to demonstrate a measurable feedback loop.
+AgentFlow Runtime is a minimal platform for durable and observable Agent tasks. The API atomically persists an idempotent task and its transactional-outbox event. A Relay sends at-least-once wake-ups; a Worker uses an atomic conditional claim so duplicate deliveries do not duplicate execution. The Worker executes one controlled model-tool step, persists the trace, enforces a wall-clock deadline and bounded retries, and evaluates terminal results. Failed quality checks are stored as Bad Cases. An interrupted single-node process requeues in-flight tasks on restart.
 
 The current implementation is intentionally single-node: H2 and the local queue make the demo deterministic. Interfaces isolate model, queue, tools, and Prompt registry so the production path can replace them with Qwen/AgentScope, RocketMQ, Nacos, Higress, and Kubernetes without rewriting the task domain.
 
@@ -11,8 +11,8 @@ The current implementation is intentionally single-node: H2 and the local queue 
 1. `POST /api/v1/tasks` validates the request.
 2. `requestId` enforces idempotency.
 3. The task is persisted as `QUEUED`.
-4. After the database transaction commits, the task ID enters a bounded queue.
-5. Worker claims the task in a short transaction, then runs model/tool I/O outside database transactions.
+4. A Relay reads due Outbox events and writes task IDs to a bounded wake-up queue.
+5. Worker atomically changes only a `QUEUED` task to `RUNNING` and acknowledges its Outbox events in the same short transaction.
 6. Model selects a tool and generates the final answer.
 7. Every attempt is stored in `task_step`.
 8. Temporary errors are retried within budget.
@@ -27,11 +27,11 @@ Agent tasks may be slow, retried, cancelled, or resumed. Separating API admissio
 
 ### Is the queue reliable?
 
-The current queue is process-local and intentionally not described as reliable. Production evolution replaces it with RocketMQ and uses an outbox or transactional event pattern to close the database/queue dual-write gap.
+The in-memory queue is not durable and does not need to be: it is only a wake-up hint. H2 Outbox is the local source of truth. Unacknowledged `DISPATCHED` events have a lease and become due again; a full queue records the failure and retries with backoff. Production replaces the wake-up transport with RocketMQ and H2 with a shared database while retaining the Outbox contract.
 
 ### Can the current application scale to multiple replicas?
 
-No. H2 and the local queue are local to each process. The Kubernetes sample deliberately uses one replica. Horizontal scaling requires an external database, RocketMQ, distributed idempotency, and optimistic locking.
+Not safely end-to-end. Atomic claim already tolerates duplicate deliveries, but H2 is local and startup recovery assumes one active instance. The Kubernetes sample deliberately uses one replica. Horizontal scaling requires a shared database, RocketMQ, and lease-owner/heartbeat based recovery.
 
 ### Why keep MockModel after adding Qwen?
 
@@ -45,9 +45,9 @@ The current loop has the same controlled action-observation shape but is deliber
 
 The same task with Prompt v1 completes technically but fails quality rules. Prompt v2 adds evidence and advice requirements and passes. Task trace, Prompt version, evaluation, and Bad Case are linked, making the improvement reproducible.
 
-### What is the biggest consistency risk?
+### What consistency guarantee does v0.2 provide?
 
-The local handoff now publishes only after the database commit, so a Worker cannot observe an uncommitted task. It is still not atomic: a crash or full queue after commit may leave a queued task that was never published. Production design uses an outbox table and a relay, or a transactional message mechanism.
+Task creation and event creation are atomic because both rows are written in one transaction. Relay delivery is at least once, so duplicates are expected. Atomic claim makes entry to one task attempt effectively once. This is not a blanket “exactly once” claim: external tools need their own idempotency keys, and multi-replica crash recovery needs distributed leases.
 
 ### Where would Nacos fit?
 

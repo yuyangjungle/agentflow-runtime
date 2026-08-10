@@ -13,7 +13,7 @@
 
     <groupId>com.agentflow</groupId>
     <artifactId>agentflow-runtime</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.2.0-SNAPSHOT</version>
     <name>AgentFlow Runtime</name>
     <description>Minimal durable runtime for observable AI agent tasks</description>
 
@@ -58,6 +58,7 @@
     </dependencies>
 
     <build>
+        <finalName>agentflow-runtime</finalName>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>

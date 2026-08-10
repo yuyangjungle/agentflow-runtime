@@ -8,6 +8,7 @@ import com.agentflow.runtime.task.domain.TaskStep;
 import com.agentflow.runtime.task.port.TaskRepository;
 import com.agentflow.runtime.task.port.TaskStepRepository;
 import com.agentflow.runtime.evaluation.TaskEvaluator;
+import com.agentflow.runtime.outbox.OutboxRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -32,7 +33,7 @@ public class AgentWorker {
     private final ToolRegistry toolRegistry;
     private final ModelClient modelClient;
     private final TaskEvaluator evaluator;
-    private final AfterCommitTaskPublisher taskPublisher;
+    private final OutboxRepository outboxRepository;
     private final TimedExecution timedExecution;
     private final TransactionTemplate transactions;
     private final Clock clock = Clock.systemUTC();
@@ -40,7 +41,7 @@ public class AgentWorker {
     public AgentWorker(TaskQueue taskQueue, TaskRepository taskRepository,
                        TaskStepRepository stepRepository, ToolRegistry toolRegistry,
                        ModelClient modelClient, TaskEvaluator evaluator,
-                       AfterCommitTaskPublisher taskPublisher, TimedExecution timedExecution,
+                       OutboxRepository outboxRepository, TimedExecution timedExecution,
                        PlatformTransactionManager transactionManager) {
         this.taskQueue = taskQueue;
         this.taskRepository = taskRepository;
@@ -48,12 +49,13 @@ public class AgentWorker {
         this.toolRegistry = toolRegistry;
         this.modelClient = modelClient;
         this.evaluator = evaluator;
-        this.taskPublisher = taskPublisher;
+        this.outboxRepository = outboxRepository;
         this.timedExecution = timedExecution;
         this.transactions = new TransactionTemplate(transactionManager);
     }
 
-    @Scheduled(fixedDelayString = "${agentflow.worker.poll-delay-ms:100}")
+    @Scheduled(fixedDelayString = "${agentflow.worker.poll-delay-ms:100}",
+            initialDelayString = "${agentflow.worker.initial-delay-ms:0}")
     public void poll() {
         taskQueue.poll().ifPresent(this::processSafely);
     }
@@ -126,12 +128,11 @@ public class AgentWorker {
     }
 
     private AgentTask claim(String taskId) {
-        AgentTask task = taskRepository.findById(taskId).orElse(null);
-        if (task == null || task.status().isTerminal() || task.status() != TaskStatus.QUEUED) {
-            return null;
+        Instant now = clock.instant();
+        AgentTask task = taskRepository.claimQueued(taskId, now).orElse(null);
+        if (task != null) {
+            outboxRepository.markConsumedForTask(taskId, now);
         }
-        task.transitionTo(TaskStatus.RUNNING, clock.instant());
-        taskRepository.update(task);
         return task;
     }
 
@@ -156,7 +157,7 @@ public class AgentWorker {
             taskRepository.update(task);
             task.transitionTo(TaskStatus.QUEUED, clock.instant());
             taskRepository.update(task);
-            taskPublisher.publish(task.taskId());
+            outboxRepository.appendTaskDispatch(task.taskId(), clock.instant());
             log.warn("Task scheduled for retry code={} retry={}", errorCode, task.retryCount());
         } else {
             task.fail(errorCode, clock.instant());

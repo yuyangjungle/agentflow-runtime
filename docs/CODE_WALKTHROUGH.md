@@ -51,7 +51,7 @@ requestId 已存在 -> 返回原 task -> 不重复创建
 1. 应用层先执行 `findByRequestId`。
 2. 数据库对 `request_id` 建立 `UNIQUE` 约束，作为最终防线。
 
-当前缺口：两个并发请求可能同时查询到“不存在”，随后其中一个插入成功，另一个触发唯一约束异常。生产实现需要捕获 duplicate-key 异常并回查原任务，或者使用数据库原生 upsert。
+并发请求可能同时查询到“不存在”，因此最终防线是数据库原生 `ON CONFLICT DO NOTHING`：赢家插入，输家按 `requestId` 回查同一个任务。只有真正插入任务的请求才会写 Outbox 事件。
 
 ### 4. 为什么要有 Repository 接口
 
@@ -63,13 +63,13 @@ TaskApplicationService -> TaskRepository <- JdbcTaskRepository
 
 以后把 H2 换成 PostgreSQL、MySQL 或其他存储时，应用层不需要知道 SQL 细节；测试中也可以替换成 fake/mock repository。
 
-同理，`TaskQueue` 隔离了本地 `ArrayBlockingQueue` 与未来的 RocketMQ/Kafka。
+同理，`TaskQueue` 隔离了本地 `ArrayBlockingQueue` 与未来的 RocketMQ/Kafka；可靠状态由 `OutboxRepository` 保留，而不是交给内存队列。
 
 ### 5. 为什么使用有界队列
 
 `ArrayBlockingQueue` 容量为 1000。选择有界而不是无限队列，是为了建立背压边界：生产速度长期大于消费速度时，系统应明确拒绝或降级，而不是无限占用内存直至 OOM。
 
-底层 `offer` 在队列满时立即失败。创建接口改为事务提交后发布后，发布失败会记录错误，任务保留在 `QUEUED`；这避免了回滚已提交数据的假象，但仍需要 Outbox/重扫机制才能可靠恢复。生产环境还应补充：
+底层 `offer` 在队列满时立即失败。Relay 捕获失败、保留 Outbox `PENDING` 状态并指数退避；因此创建 API 不会因为瞬时内存队列满而丢失已接纳任务。生产环境还应补充：
 
 - 返回明确的 429/503，而不是通用 500；
 - 队列深度、拒绝次数、消费延迟指标；
@@ -109,20 +109,24 @@ RUNNING/WAITING_TOOL -> RETRYING -> QUEUED -> RUNNING
 
 `SUCCEEDED`、`FAILED`、`CANCELLED` 都是不可逆终态。人工重放不复活旧任务；未来应创建新的 task/attempt，并保留原执行记录。
 
-### 7. 数据库与队列双写问题
+### 7. Transactional Outbox 如何关闭双写窗口
 
-当前本地创建流程是：
+v0.2 创建流程是：
 
 ```text
-插入数据库 -> 提交数据库事务 -> afterCommit 发布到内存队列
+BEGIN -> 插入 agent_task -> 插入 task_outbox -> COMMIT
+                                               |
+                                         Relay 独立投递
 ```
 
-这修复了“Worker 在事务提交前消费、查不到任务”的竞态，但数据库与队列仍不是原子资源，仍可能出现：
+关键不变量：任务存在时一定有同事务提交的事件；事务回滚时二者都不存在。Relay 的投递允许重复：
 
-- 数据库提交成功，但进程在入队前崩溃：任务永久停留在 QUEUED；
-- 数据库提交成功，但本地队列已满或进程退出：任务没有可靠投递。
+- 入队后、标记 `DISPATCHED` 前崩溃：事件仍是 `PENDING`，下次再发；
+- 标记 `DISPATCHED` 后、Worker claim 前崩溃：确认租约到期后再发；
+- 同一事件被多个 Relay 发送：Worker 的条件更新只允许一个 claim 成功；
+- Worker claim 后进程崩溃：单实例启动恢复器把中断任务改回 `QUEUED` 并新增事件。
 
-生产方案是 Transactional Outbox：在同一个数据库事务中写入任务和 outbox 事件，独立发布器再把 outbox 可靠投递到 RocketMQ；消费者按 `taskId` 和状态做幂等处理。
+这叫 at-least-once delivery + idempotent consumer，不要笼统宣称 exactly-once。外部工具调用如果有副作用，还必须把 `taskId/stepId` 作为下游幂等键。
 
 ### 8. 面试标准回答
 
@@ -132,11 +136,11 @@ RUNNING/WAITING_TOOL -> RETRYING -> QUEUED -> RUNNING
 
 #### 队列满了怎么办？
 
-当前 MVP 使用 `offer` 防止无限堆积导致 OOM。由于发布发生在数据库提交后，失败会被记录且任务保留在 `QUEUED`；它不会假装已经可靠投递。生产环境应通过 Outbox/可靠消息恢复，并返回可识别的过载状态、记录拒绝指标和在网关限流。
+当前 MVP 使用 `offer` 防止无限堆积导致 OOM。Relay 失败后通过 Outbox 退避重试；`/api/v1/runtime/outbox` 可以观察失败与积压。生产环境还应在入口限流，避免数据库积压无限增长。
 
 #### `@Transactional` 能保证数据库和队列一致吗？
 
-不能。它只能管理数据库事务，内存队列或消息中间件不自动参与同一个事务。生产上会使用 Outbox 或事务消息，并在消费端保证幂等。
+不能。它只能管理数据库事务，内存队列或消息中间件不自动参与同一个事务。本项目用同事务 Outbox 把“需要投递”先变成数据库事实，再在消费端原子 claim。
 
 #### 为什么不用一个 Service 直接写完？
 

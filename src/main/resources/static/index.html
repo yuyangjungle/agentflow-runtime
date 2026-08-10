@@ -32,11 +32,11 @@
 <main>
   <div class="eyebrow">Observable agent infrastructure</div>
   <h1>AgentFlow Runtime</h1>
-  <p class="lead">一个面向长任务的最小 Agent 运行、调度与反馈平台：持久化任务、异步执行、工具调用、有限重试、Trace、自动评测和 Bad Case 数据闭环。</p>
+  <p class="lead">一个面向长任务的最小 Agent 运行、调度与反馈平台：Transactional Outbox 可靠投递、原子抢占、重启恢复、工具调用、Trace、自动评测和 Bad Case 数据闭环。</p>
   <div class="status"><span id="dot" class="dot"></span><span id="health">正在检查 Runtime 状态…</span></div>
 
   <section class="grid">
-    <article><h2>Durable task model</h2><p><code>requestId</code> 幂等创建、显式状态机、任务和步骤持久化。</p></article>
+    <article><h2>Reliable dispatch</h2><p>任务与 Outbox 同事务落库、租约重投、Worker 原子 claim 与幂等消费。</p></article>
     <article><h2>Bounded execution</h2><p>有界队列、异步 Worker、最大步骤、超时与有限重试。</p></article>
     <article><h2>Feedback loop</h2><p>Prompt 版本、确定性评测、Bad Case 沉淀与回放验证。</p></article>
   </section>
@@ -45,11 +45,12 @@
     <a href="/actuator/health">Health</a>
     <a href="/api/v1/prompts">Prompt Registry</a>
     <a href="/api/v1/bad-cases">Bad Cases</a>
+    <a href="/api/v1/runtime/outbox">Outbox Metrics</a>
     <a href="https://github.com/yuyangjungle/agentflow-runtime">GitHub</a>
     <a href="https://github.com/yuyangjungle/agentflow-runtime/blob/main/docs/openapi.yaml">OpenAPI</a>
   </nav>
 
-  <footer>Java 17 · Spring Boot · H2 · Docker · Kubernetes manifests · 30 automated tests</footer>
+  <footer>Java 17 · Spring Boot · Transactional Outbox · Docker · Kubernetes manifests · 38 automated tests</footer>
 </main>
 <script>
   fetch('/actuator/health').then(response => response.json()).then(data => {
