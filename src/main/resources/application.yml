@@ -39,3 +39,5 @@ agentflow:
     api-key: ${DASHSCOPE_API_KEY:}
   worker:
     poll-delay-ms: 100
+    execution-threads: 4
+    execution-queue-capacity: 32

@@ -2,7 +2,7 @@
 
 ## Two-minute introduction
 
-AgentFlow Runtime is a minimal platform for durable and observable Agent tasks. The API first enforces request idempotency, persists the task, and publishes it to a bounded queue. A Worker executes a controlled model-tool loop, persists every step, applies bounded retries, and evaluates terminal results. Failed quality checks are stored as Bad Cases with model, Prompt version, and trace metadata. The same case can be replayed against Prompt v1 and v2 to demonstrate a measurable feedback loop.
+AgentFlow Runtime is a minimal platform for durable and observable Agent tasks. The API first enforces request idempotency, persists the task, and publishes it to a bounded queue after commit. A Worker executes one controlled model-tool step, persists the trace, enforces a task deadline and bounded retries, and evaluates terminal results. Failed quality checks are stored as Bad Cases with model, Prompt version, and trace metadata. The same case can be replayed against Prompt v1 and v2 to demonstrate a measurable feedback loop.
 
 The current implementation is intentionally single-node: H2 and the local queue make the demo deterministic. Interfaces isolate model, queue, tools, and Prompt registry so the production path can replace them with Qwen/AgentScope, RocketMQ, Nacos, Higress, and Kubernetes without rewriting the task domain.
 
@@ -11,8 +11,8 @@ The current implementation is intentionally single-node: H2 and the local queue 
 1. `POST /api/v1/tasks` validates the request.
 2. `requestId` enforces idempotency.
 3. The task is persisted as `QUEUED`.
-4. The task ID enters a bounded queue.
-5. Worker changes the task to `RUNNING` and `WAITING_TOOL`.
+4. After the database transaction commits, the task ID enters a bounded queue.
+5. Worker claims the task in a short transaction, then runs model/tool I/O outside database transactions.
 6. Model selects a tool and generates the final answer.
 7. Every attempt is stored in `task_step`.
 8. Temporary errors are retried within budget.
@@ -47,7 +47,7 @@ The same task with Prompt v1 completes technically but fails quality rules. Prom
 
 ### What is the biggest consistency risk?
 
-Saving a task and publishing to the local queue are two operations. A crash between them may leave a queued task that was never published. Production design uses an outbox table and a relay, or a transactional message mechanism.
+The local handoff now publishes only after the database commit, so a Worker cannot observe an uncommitted task. It is still not atomic: a crash or full queue after commit may leave a queued task that was never published. Production design uses an outbox table and a relay, or a transactional message mechanism.
 
 ### Where would Nacos fit?
 

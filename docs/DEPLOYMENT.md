@@ -80,6 +80,8 @@ The files in `k8s/` demonstrate a single-replica deployment with resource limits
 
 The manifests have been authored and inspected, but a real Kubernetes cluster was not available during local verification. Do not describe them as deployed until `kubectl apply` and runtime probes have been verified against a cluster.
 
+The attempted kind validation, including the cgroup v1 compatibility finding and Docker Hub proxy blocker, is recorded in [KIND_VALIDATION.md](KIND_VALIDATION.md).
+
 Important limitation: the current queue and H2 database are process-local. Running multiple replicas would create isolated queues and databases, so the manifest deliberately uses one replica.
 
 ## Production evolution

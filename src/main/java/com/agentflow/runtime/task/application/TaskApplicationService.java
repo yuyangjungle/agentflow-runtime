@@ -4,7 +4,7 @@ import com.agentflow.runtime.task.domain.AgentTask;
 import com.agentflow.runtime.task.domain.FailureMode;
 import com.agentflow.runtime.task.domain.TaskStatus;
 import com.agentflow.runtime.task.port.TaskRepository;
-import com.agentflow.runtime.execution.TaskQueue;
+import com.agentflow.runtime.execution.AfterCommitTaskPublisher;
 import com.agentflow.runtime.execution.ModelClient;
 import com.agentflow.runtime.prompt.PromptDefinition;
 import com.agentflow.runtime.prompt.PromptRegistry;
@@ -22,20 +22,20 @@ public class TaskApplicationService {
     private static final int DEFAULT_MAX_RETRIES = 2;
     private final TaskRepository taskRepository;
     private final Clock clock;
-    private final TaskQueue taskQueue;
+    private final AfterCommitTaskPublisher taskPublisher;
     private final PromptRegistry promptRegistry;
     private final ModelClient modelClient;
 
     @Autowired
-    public TaskApplicationService(TaskRepository taskRepository, TaskQueue taskQueue,
+    public TaskApplicationService(TaskRepository taskRepository, AfterCommitTaskPublisher taskPublisher,
                                   PromptRegistry promptRegistry, ModelClient modelClient) {
-        this(taskRepository, taskQueue, promptRegistry, modelClient, Clock.systemUTC());
+        this(taskRepository, taskPublisher, promptRegistry, modelClient, Clock.systemUTC());
     }
 
-    TaskApplicationService(TaskRepository taskRepository, TaskQueue taskQueue,
+    TaskApplicationService(TaskRepository taskRepository, AfterCommitTaskPublisher taskPublisher,
                            PromptRegistry promptRegistry, ModelClient modelClient, Clock clock) {
         this.taskRepository = taskRepository;
-        this.taskQueue = taskQueue;
+        this.taskPublisher = taskPublisher;
         this.promptRegistry = promptRegistry;
         this.modelClient = modelClient;
         this.clock = clock;
@@ -70,7 +70,7 @@ public class TaskApplicationService {
         task.transitionTo(TaskStatus.QUEUED, now);
         AgentTask persisted = taskRepository.insert(task);
         if (persisted.taskId().equals(task.taskId())) {
-            taskQueue.publish(persisted.taskId());
+            taskPublisher.publish(persisted.taskId());
         }
         return persisted;
     }

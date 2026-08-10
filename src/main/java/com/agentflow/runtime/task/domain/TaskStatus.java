@@ -23,7 +23,7 @@ public enum TaskStatus {
             WAITING_TOOL, EnumSet.of(RUNNING, RETRYING, FAILED, CANCELLED),
             RETRYING, EnumSet.of(QUEUED, RUNNING, FAILED, CANCELLED),
             SUCCEEDED, EnumSet.noneOf(TaskStatus.class),
-            FAILED, EnumSet.of(QUEUED),
+            FAILED, EnumSet.noneOf(TaskStatus.class),
             CANCELLED, EnumSet.noneOf(TaskStatus.class)
     );
 

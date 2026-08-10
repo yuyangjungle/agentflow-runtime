@@ -23,6 +23,9 @@ spec:
           envFrom:
             - configMapRef:
                 name: agentflow-runtime-config
+            - secretRef:
+                name: agentflow-runtime-secret
+                optional: true
           resources:
             requests:
               cpu: 200m

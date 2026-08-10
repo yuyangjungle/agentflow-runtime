@@ -26,7 +26,7 @@
 - userId：必填。
 - goal：必填。
 - maxSteps：默认 4，范围 1-8。
-- timeoutSeconds：默认 60。
+- timeoutSeconds：默认 60，作为从任务创建时间开始计算的 wall-clock deadline。
 - failureMode：可选，仅用于演示故障注入。
 
 ### GET /api/v1/tasks/{taskId}
@@ -36,14 +36,6 @@
 ### GET /api/v1/tasks/{taskId}/steps
 
 按序返回模型、工具和评测步骤。
-
-### POST /api/v1/tasks/{taskId}/cancel
-
-仅允许未进入终态的任务取消。
-
-### POST /api/v1/tasks/{taskId}/retry
-
-只允许 FAILED 任务产生受控重试。
 
 ### GET /api/v1/tasks/{taskId}/evaluation
 
@@ -103,8 +95,11 @@ badCaseId、taskId、category、traceSnapshot、promptVersion、modelName、crea
 4. 最大自动重试次数为 2。
 5. 工具参数必须校验。
 6. 所有失败必须保存错误类型和步骤轨迹。
-7. 取消后不得继续提交新工具调用。
-8. 单个任务最多执行 maxSteps。
+7. `FAILED` 是不可逆终态，不能静默重新入队。
+8. 单个任务最多执行 maxSteps；当前 MVP 固定执行单 Tool step，多步循环属于下一阶段。
+9. 任务到达 timeoutSeconds deadline 后必须中断当前阶段并进入 FAILED。
+
+取消和人工重放 API 尚未实现；`FAILED` 在当前状态机中是不可逆终态，未来重放应创建新的 task/attempt。
 
 ## 7. 评测规则
 

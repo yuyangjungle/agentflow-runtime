@@ -38,12 +38,6 @@ paths:
                 $ref: '#/components/schemas/Task'
         '400':
           $ref: '#/components/responses/BadRequest'
-        '503':
-          description: The bounded task queue is full
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiError'
   /api/v1/tasks/{taskId}:
     get:
       tags: [Tasks]
@@ -176,7 +170,7 @@ components:
           default: 60
         failureMode:
           type: string
-          enum: [NONE, WEATHER_TOOL_FAIL_ONCE, PERMANENT_TOOL_FAILURE]
+          enum: [NONE, WEATHER_TOOL_FAIL_ONCE, MODEL_TIMEOUT_ONCE, PERMANENT_TOOL_FAILURE, UNEXPECTED_WORKER_FAILURE]
           default: NONE
         promptVersion:
           type: string

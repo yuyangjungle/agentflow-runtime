@@ -75,6 +75,18 @@ class AgentTaskTest {
                 .isInstanceOf(InvalidTaskTransitionException.class);
     }
 
+    @Test
+    void failedTaskIsAnIrreversibleTerminalState() {
+        AgentTask task = newTask(4, 2);
+        task.transitionTo(TaskStatus.QUEUED, T0.plusSeconds(1));
+        task.transitionTo(TaskStatus.RUNNING, T0.plusSeconds(2));
+        task.fail("PERMANENT_ERROR", T0.plusSeconds(3));
+
+        assertThat(task.status().isTerminal()).isTrue();
+        assertThatThrownBy(() -> task.transitionTo(TaskStatus.QUEUED, T0.plusSeconds(4)))
+                .isInstanceOf(InvalidTaskTransitionException.class);
+    }
+
     private AgentTask newTask(int maxSteps, int maxRetries) {
         return new AgentTask(
                 "task-1",

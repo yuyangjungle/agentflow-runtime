@@ -6,7 +6,7 @@
 
 核心闭环已经可以本地运行和演示。默认使用 Mock 模型和 Mock 天气工具，因此不依赖 API Key、云账号或外网。真实通义千问适配器已经实现，但未在没有用户密钥的情况下冒险调用。
 
-最新自动化验证结果：14 个测试，0 failures，0 errors，0 skipped。
+最新自动化验证结果：30 个测试，0 failures，0 errors，0 skipped。
 
 ## 一分钟项目介绍
 
@@ -27,9 +27,9 @@ AgentFlow Runtime 是一个面向长任务的最小 Agent 运行与反馈平台�
 | Scheduled Worker | 异步任务消费 | 驱动状态机、工具执行、重试和评测 |
 | ModelClient 端口 | Mock/千问切换 | 用适配器隔离模型供应商 |
 | DashScope OpenAI-compatible API | 可选真实千问调用 | 已实现、未用真实 Key 联调 |
-| Docker / Compose | 镜像与本地部署材料 | 文件已提供；本机 Docker daemon 无响应，未声称镜像构建成功 |
-| Kubernetes YAML | Deployment、Service、ConfigMap、Secret 示例 | 已设计但没有可用集群，未声称部署成功 |
-| JUnit 5 / Spring Boot Test | 单元与集成测试 | 14 个测试全部通过 |
+| Docker / Compose | 镜像与本地部署材料 | 已实际完成镜像构建、容器启动、健康检查、生产配置和持久化重启验证 |
+| Kubernetes YAML | Deployment、Service、ConfigMap、Secret 示例 | 已补结构测试并实际尝试 kind；受 cgroup v1 与 Docker Hub 代理阻塞，未声称部署成功 |
+| JUnit 5 / Spring Boot Test | 单元与集成测试 | 30 个测试全部通过；GitHub Actions 在 Java 17/Linux 上独立复现 |
 | Actuator | 健康检查 | 提供 `/actuator/health` |
 
 ## 和岗位 JD 的映射
@@ -78,7 +78,7 @@ $env:DASHSCOPE_BASE_URL = "用户所在地域/工作空间对应的兼容模式�
 $env:DASHSCOPE_MODEL = "qwen-plus"
 ```
 
-不要把 Key 写入代码、README、Git 或截图。GitHub 只用于代码展示；当前仓库尚未提交、未绑定远端、未推送，发布需要用户明确授权。
+不要把 Key 写入代码、README、Git 或截图。仓库已经推送到 `yuyangjungle/agentflow-runtime`，公开部署仍只能通过环境变量或 Secret 注入密钥。
 
 ## AgentScope 的准确边界
 
@@ -112,4 +112,13 @@ $env:DASHSCOPE_MODEL = "qwen-plus"
 
 ### 如何保证任务不丢？
 
-当前版本只能通过“先落库、后入队”降低风险，但两步并非原子操作。生产方案是 Outbox：在同一数据库事务里写任务和事件，再由发布器可靠投递消息；消费者用 taskId/状态机做幂等处理。
+当前版本会在数据库事务提交成功后才发布本地队列，已经消除了 Worker 读取未提交任务的竞态；但提交与入队仍非原子操作。进程在提交后、发布前崩溃，或本地队列已满，仍可能留下未投递任务。生产方案是 Outbox：在同一数据库事务里写任务和事件，再由发布器可靠投递消息；消费者用 taskId/状态机做幂等处理。
+
+## 本轮可靠性修正
+
+- `FAILED` 已统一为不可逆终态，避免与 `isTerminal()` 语义冲突。
+- 创建与自动重试都通过 `afterCommit` 发布本地队列消息。
+- Worker 使用显式短事务 claim/保存状态，模型和工具调用不跨数据库事务。
+- `timeoutSeconds` 现在限制从任务创建开始的 wall-clock 时间，超时会取消执行并持久化 `TASK_TIMEOUT`。
+- 未知 Worker 异常会落失败步骤、错误码和评测结果，不再只记录日志后把任务遗留在中间状态。
+- 当前执行仍固定为单 Tool step；`maxSteps` 已建模和校验，但完整多步 Agent loop 尚未实现。

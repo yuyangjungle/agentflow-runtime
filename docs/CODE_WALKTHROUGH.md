@@ -69,7 +69,7 @@ TaskApplicationService -> TaskRepository <- JdbcTaskRepository
 
 `ArrayBlockingQueue` 容量为 1000。选择有界而不是无限队列，是为了建立背压边界：生产速度长期大于消费速度时，系统应明确拒绝或降级，而不是无限占用内存直至 OOM。
 
-当前 `offer` 在队列满时立即失败。生产环境还应补充：
+底层 `offer` 在队列满时立即失败。创建接口改为事务提交后发布后，发布失败会记录错误，任务保留在 `QUEUED`；这避免了回滚已提交数据的假象，但仍需要 Outbox/重扫机制才能可靠恢复。生产环境还应补充：
 
 - 返回明确的 429/503，而不是通用 500；
 - 队列深度、拒绝次数、消费延迟指标；
@@ -97,8 +97,8 @@ CREATED -> QUEUED
 Worker 消费后继续驱动：
 
 ```text
-QUEUED -> RUNNING -> WAITING_MODEL -> RUNNING
-        -> WAITING_TOOL -> RUNNING -> SUCCEEDED
+QUEUED -> RUNNING -> WAITING_TOOL -> RUNNING
+        -> WAITING_MODEL -> RUNNING -> SUCCEEDED
 ```
 
 发生暂时故障时：
@@ -107,21 +107,20 @@ QUEUED -> RUNNING -> WAITING_MODEL -> RUNNING
 RUNNING/WAITING_TOOL -> RETRYING -> QUEUED -> RUNNING
 ```
 
-当前状态语义有一个值得讨论的边界：`FAILED` 被 `isTerminal()` 视为终态，但状态图又允许 `FAILED -> QUEUED`，表示可以人工重放。更严谨的实现可以区分“本次执行终态”和“任务生命周期绝对终态”，或增加独立的 replay 命令与 execution attempt。
+`SUCCEEDED`、`FAILED`、`CANCELLED` 都是不可逆终态。人工重放不复活旧任务；未来应创建新的 task/attempt，并保留原执行记录。
 
 ### 7. 数据库与队列双写问题
 
-当前创建流程是：
+当前本地创建流程是：
 
 ```text
-插入数据库 -> 发布到内存队列 -> 提交数据库事务
+插入数据库 -> 提交数据库事务 -> afterCommit 发布到内存队列
 ```
 
-这两种资源不共享一个事务，因此可能出现：
+这修复了“Worker 在事务提交前消费、查不到任务”的竞态，但数据库与队列仍不是原子资源，仍可能出现：
 
-- 入队成功，但数据库提交失败：Worker 拿到不存在的任务；
 - 数据库提交成功，但进程在入队前崩溃：任务永久停留在 QUEUED；
-- Worker 在事务提交前消费：暂时查不到任务。
+- 数据库提交成功，但本地队列已满或进程退出：任务没有可靠投递。
 
 生产方案是 Transactional Outbox：在同一个数据库事务中写入任务和 outbox 事件，独立发布器再把 outbox 可靠投递到 RocketMQ；消费者按 `taskId` 和状态做幂等处理。
 
@@ -133,7 +132,7 @@ RUNNING/WAITING_TOOL -> RETRYING -> QUEUED -> RUNNING
 
 #### 队列满了怎么办？
 
-当前 MVP 使用 `offer` 快速失败，防止无限堆积导致 OOM。生产环境会返回可识别的 429/503，记录拒绝指标，并在网关做限流；消息持久化则由 RocketMQ/Kafka 承担。
+当前 MVP 使用 `offer` 防止无限堆积导致 OOM。由于发布发生在数据库提交后，失败会被记录且任务保留在 `QUEUED`；它不会假装已经可靠投递。生产环境应通过 Outbox/可靠消息恢复，并返回可识别的过载状态、记录拒绝指标和在网关限流。
 
 #### `@Transactional` 能保证数据库和队列一致吗？
 
