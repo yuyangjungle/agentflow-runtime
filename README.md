@@ -45,12 +45,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1
 - Nacos 真实接入
 - RocketMQ 真实接入
 - Higress 真实部署
-- Kubernetes 实际集群
+- Kubernetes 多节点/多副本高可用
 - 多智能体
 - 向量数据库与复杂 RAG
 - 复杂业务管理前端
 
-这些能力只在核心闭环通过后，以适配器或部署材料的方式加入。
+其中单节点 kind 部署、PVC 持久化和 Pod 自愈已在核心闭环后完成验证；其余能力只以适配器或部署材料的方式逐步加入。
 
 ## 技术基线
 
@@ -109,14 +109,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1
 - 未知 Worker 异常会持久化失败轨迹并进入 `FAILED`，不会永久卡在中间状态。
 - `/api/v1/runtime/outbox` 可查询积压、投递中、已消费、失败和投递次数。
 - 启动恢复会补齐 v0.1 历史数据中没有活动 Outbox 的 `QUEUED` 任务。
-- Docker Compose 已完成容器构建、首页、健康检查和完整 Demo 回归；共 40 项自动化测试。
+- Docker Compose 已完成容器构建、首页、健康检查和完整 Demo 回归；共 41 项自动化测试。
+- kind Kubernetes 1.34 已完成真实 rollout、PVC、探针、Token、非 root/只读根目录、任务执行与 Pod 自愈验证。
 - GitHub Actions 在 Java 17 上执行测试、打包和容器构建。
 
 ## 当前外部依赖策略
 
-当前运行不需要模型 Key、天气 API、云数据库或云账号。Outbox 已在 H2 上真实实现；RocketMQ 仍是可替换的下游传输，不是可靠性的唯一来源。真实通义千问、AgentScope Java、Nacos、RocketMQ、Higress 和 Kubernetes 后续按适配器逐步接入。
+当前默认运行不需要模型 Key、天气 API、云数据库或云账号。Outbox 已在 H2 上真实实现；RocketMQ 仍是可替换的下游传输，不是可靠性的唯一来源。kind 单节点 Kubernetes 已验证；真实通义千问、AgentScope Java、Nacos、RocketMQ、Higress 和多副本 Kubernetes 架构后续按适配器逐步接入。
 
 可靠投递原理、崩溃窗口矩阵与面试讲法见 [`docs/RELIABLE_DISPATCH.md`](docs/RELIABLE_DISPATCH.md)。
+Kubernetes 一键验证、资源取舍与故障排查见 [`docs/KUBERNETES_RUNBOOK.md`](docs/KUBERNETES_RUNBOOK.md)。
 完整面试作战包（项目介绍、演示、追问题库、Coding 速补与模拟面试）见 [`docs/interview/README.md`](docs/interview/README.md)。
 
 通义千问适配器已提供，但默认不启用。将 `AGENTFLOW_MODEL_PROVIDER` 设为 `qwen` 并配置 `DASHSCOPE_API_KEY`、`DASHSCOPE_BASE_URL` 后才会访问百炼 OpenAI 兼容接口。Mock与真实模型共享同一`ModelClient`边界。

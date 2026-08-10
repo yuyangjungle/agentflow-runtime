@@ -8,7 +8,7 @@
 
 1. 基于 Java 17、Spring Boot 与 JDBC 构建 Agent 异步任务运行时，实现 requestId 幂等接纳、显式状态机、任务级 deadline、有限重试、step trace、规则评测与 Bad Case 数据闭环。
 2. 以 Transactional Outbox 关闭数据库提交与队列投递双写窗口，结合确认租约、指数退避、条件更新原子 claim 和同事务 ack，实现至少一次投递与幂等消费入口。
-3. 设计 40 项自动化测试覆盖事务回滚、并发抢占、重复投递、队列满、超时、旧数据补偿、Worker 并发和指标暴露；通过 Docker `SIGKILL` 实验验证同一任务从 `WAITING_MODEL` 重启恢复至 `SUCCEEDED`。
+3. 设计 41 项自动化测试覆盖事务回滚、并发抢占、重复投递、队列满、超时、旧数据补偿、Worker 并发、指标暴露和 Kubernetes 关键结构；通过 Docker `SIGKILL` 与 kind Pod 替换实验验证任务恢复和 PVC 数据存续。
 
 ## STAR：发现并修复双写窗口
 
@@ -26,7 +26,7 @@
 
 ### Result
 
-任务与事件同事务，队列丢失可重投，重复投递只有一个 claim 成功；40 项测试和 GitHub CI 通过，Docker 强杀后同一 taskId 恢复成功。
+任务与事件同事务，队列丢失可重投，重复投递只有一个 claim 成功；41 项测试和 GitHub CI 通过，Docker 强杀后同一 taskId 恢复成功，kind Pod 替换后已完成任务仍可查询。
 
 ## STAR：测试发现跨 Context 竞态
 

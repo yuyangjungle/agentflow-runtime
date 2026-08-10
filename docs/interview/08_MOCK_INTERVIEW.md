@@ -17,7 +17,7 @@
 5. 给一道 Easy/Medium Java coding 题，要求候选人先澄清、讲思路、复杂度和测试用例；
 6. 最后按项目理解、基础知识、coding、系统设计、诚实边界、沟通六项各 10 分评分，列出最危险的三个缺口和下一小时最值得复习的内容。
 
-项目事实边界：40 项测试；本地 H2/内存唤醒队列；Outbox 已实现；Docker 强杀恢复已验证；Kubernetes 只有清单且 kind 未成功；未接 RocketMQ/Nacos；当前是一轮 tool-action-answer，不是完整 ReAct；不保证外部副作用 exactly-once。
+项目事实边界：41 项测试；本地 H2/内存唤醒队列；Outbox 已实现；Docker 强杀恢复已验证；kind Kubernetes 1.34 单节点部署、PVC 存续和 Pod 自愈已验证，但不是多节点生产高可用；未接 RocketMQ/Nacos；当前是一轮 tool-action-answer，不是完整 ReAct；不保证外部副作用 exactly-once。
 ```
 
 ## 标准流程

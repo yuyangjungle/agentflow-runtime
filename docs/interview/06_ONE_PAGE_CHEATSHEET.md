@@ -24,7 +24,7 @@ POST -> requestId -> task + outbox (one tx)
 
 ## 证据
 
-- 40 tests / 0 failures。
+- 41 tests / 0 failures。
 - task + outbox 强制回滚测试。
 - 8 路并发 claim 只有 1 个成功。
 - queue full 指数退避。
