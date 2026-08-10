@@ -2,6 +2,7 @@ package com.agentflow.runtime.outbox;
 
 import com.agentflow.runtime.execution.TaskQueue;
 import com.agentflow.runtime.execution.TaskQueueFullException;
+import com.agentflow.runtime.observability.RuntimeMetrics;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
@@ -24,30 +25,34 @@ class OutboxRelayTest {
     void dispatchesDueEventAndLeasesItUntilWorkerAcknowledges() {
         OutboxRepository repository = mock(OutboxRepository.class);
         TaskQueue queue = mock(TaskQueue.class);
+        RuntimeMetrics metrics = mock(RuntimeMetrics.class);
         OutboxEvent event = pendingEvent(0);
         when(repository.findDue(NOW, 10)).thenReturn(List.of(event));
         OutboxRelay relay = new OutboxRelay(repository, queue, Duration.ofSeconds(5), 10,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC), metrics);
 
         relay.relay();
 
         verify(queue).publish("task-1");
         verify(repository).markDispatched("event-1", NOW, NOW.plusSeconds(5));
+        verify(metrics).relayAttempted(false);
     }
 
     @Test
     void queueFailureKeepsEventPendingWithExponentialBackoff() {
         OutboxRepository repository = mock(OutboxRepository.class);
         TaskQueue queue = mock(TaskQueue.class);
+        RuntimeMetrics metrics = mock(RuntimeMetrics.class);
         OutboxEvent event = pendingEvent(2);
         when(repository.findDue(NOW, 10)).thenReturn(List.of(event));
         org.mockito.Mockito.doThrow(new TaskQueueFullException(1)).when(queue).publish("task-1");
         OutboxRelay relay = new OutboxRelay(repository, queue, Duration.ofSeconds(5), 10,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC), metrics);
 
         relay.relay();
 
         verify(repository).markFailed(eq("event-1"), any(), eq(NOW.plusMillis(400)));
+        verify(metrics).relayFailed();
     }
 
     private OutboxEvent pendingEvent(int attempts) {

@@ -15,10 +15,14 @@ server:
   shutdown: graceful
 
 management:
+  prometheus:
+    metrics:
+      export:
+        enabled: true
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,metrics,prometheus
   endpoint:
     health:
       show-details: always
@@ -38,8 +42,11 @@ agentflow:
     base-url: ${DASHSCOPE_BASE_URL:http://localhost:9999/compatible-mode/v1}
     api-key: ${DASHSCOPE_API_KEY:}
   worker:
-    poll-delay-ms: 100
+    poll-delay-ms: 10
     initial-delay-ms: 0
+    threads: 4
+    queue-capacity: 128
+    dispatch-batch-size: 32
     execution-threads: 4
     execution-queue-capacity: 32
   outbox:

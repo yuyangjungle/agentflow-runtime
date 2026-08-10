@@ -2,6 +2,10 @@
 
 [![CI](https://github.com/yuyangjungle/agentflow-runtime/actions/workflows/ci.yml/badge.svg)](https://github.com/yuyangjungle/agentflow-runtime/actions/workflows/ci.yml)
 
+## Performance snapshot
+
+Under a repeatable local Docker workload (1 CPU, 768 MiB, 200 tasks, concurrency 20), bounded four-thread worker execution raised median completion throughput from **8.24 to 28.27 tasks/s (3.43x)** and reduced median-run P95 end-to-end latency from **21.45 s to 4.80 s**. Prometheus metrics are available at `/actuator/prometheus`. See [`docs/PERFORMANCE_REPORT.md`](docs/PERFORMANCE_REPORT.md) for raw samples, methodology, and limitations.
+
 面向长任务的最小云原生 Agent 运行、调度与反馈平台。
 
 ## 项目目标
@@ -105,7 +109,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1
 - 未知 Worker 异常会持久化失败轨迹并进入 `FAILED`，不会永久卡在中间状态。
 - `/api/v1/runtime/outbox` 可查询积压、投递中、已消费、失败和投递次数。
 - 启动恢复会补齐 v0.1 历史数据中没有活动 Outbox 的 `QUEUED` 任务。
-- Docker Compose 已完成容器构建、首页、健康检查和完整 Demo 回归；共 38 项自动化测试。
+- Docker Compose 已完成容器构建、首页、健康检查和完整 Demo 回归；共 40 项自动化测试。
 - GitHub Actions 在 Java 17 上执行测试、打包和容器构建。
 
 ## 当前外部依赖策略

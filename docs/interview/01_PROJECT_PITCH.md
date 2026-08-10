@@ -2,7 +2,7 @@
 
 ## 30 秒版本
 
-> 我做了一个 Java/Spring Boot 的 Agent 长任务运行时。它不是聊天 UI，而是解决任务如何可靠接纳、异步执行、失败恢复和评测。v0.2 用 Transactional Outbox 把任务与调度事件同事务落库，Relay 至少一次投递，Worker 用条件更新原子抢占；我还用 Docker 强杀实验验证同一任务能从 `WAITING_MODEL` 在重启后恢复到 `SUCCEEDED`。项目有 38 项自动化测试，并明确保留了单实例、H2 和外部副作用幂等等生产化边界。
+> 我做了一个 Java/Spring Boot 的 Agent 长任务运行时。它不是聊天 UI，而是解决任务如何可靠接纳、异步执行、失败恢复和评测。v0.2 用 Transactional Outbox 把任务与调度事件同事务落库，Relay 至少一次投递，Worker 用条件更新原子抢占；我还用 Docker 强杀实验验证同一任务能从 `WAITING_MODEL` 在重启后恢复到 `SUCCEEDED`。项目有 40 项自动化测试，并明确保留了单实例、H2 和外部副作用幂等等生产化边界。
 
 ## 2 分钟版本
 
@@ -13,6 +13,8 @@
 > 对 Worker 在模型调用中崩溃的场景，我做了单实例启动恢复：将 `RUNNING/WAITING/RETRYING` 任务重新排队并新增事件，还会给 v0.1 历史 `QUEUED` 孤儿任务补事件。我不是只写测试，而是让 Mock 模型延迟 15 秒，任务进入 `WAITING_MODEL` 后 `SIGKILL` Docker 容器，再挂同一数据盘重启；同一 taskId 最终成功，并消费了首次和恢复两条事件。
 >
 > 当前准确语义是至少一次投递加幂等消费入口，不是全链路 exactly-once。H2、单副本恢复和外部工具副作用仍是边界。生产化会换共享 MySQL/PostgreSQL、RocketMQ，并加 owner lease、heartbeat、死信和 OpenTelemetry。
+>
+> 我还对同一 Docker 约束做了三轮前后压测。瓶颈是原 Worker 每 100ms 串行处理一个任务，并导致五秒 Outbox 租约在排队时过期。改成固定四线程、有界队列和批量分发后，完成吞吐中位数从 8.24 提升到 28.27 tasks/s，P95 从 21.45 秒降到 4.80 秒，代表样本的投递次数从 533 降到 200；同时增加 Prometheus 的任务、Worker 和 Outbox 指标。这是本机 Mock 模型结果，我不会外推成生产容量。
 
 ## 5 分钟结构
 
@@ -23,17 +25,18 @@
 3. 核心 bug：数据库提交与内存入队不是原子操作。
 4. v0.2：同事务 Outbox、Relay 租约重投、原子 claim、同事务 ack。
 5. 故障矩阵：提交前、入队前、入队后、claim 前、claim 后分别如何恢复。
-6. 验证：38 tests、Docker `SIGKILL`、Compose 持久化、安全配置、浏览器检查、GitHub Actions。
+6. 验证：40 tests、Docker `SIGKILL`、Compose 持久化、安全配置、浏览器检查、GitHub Actions。
 7. 边界：单实例、H2、单 Tool step、没有 RocketMQ/Nacos/ACK 实接。
 8. 演进：共享数据库与 MQ、分布式 lease、下游幂等、指标与 SLO。
+9. 性能：先用基线定位串行消费与租约放大，再用有界并发优化；三轮同条件复测并说明测量边界。
 
 ## 简历 bullet（推荐版本）
 
-> **AgentFlow Runtime｜Java 17 / Spring Boot / JDBC / Docker** 设计并实现面向 Agent 长任务的异步运行时，支持 requestId 幂等接纳、显式状态机、任务级 deadline、有限重试、step trace 与规则评测；以 Transactional Outbox 解决数据库与调度队列双写窗口，结合确认租约、指数退避和条件更新原子 claim 实现至少一次投递与幂等消费入口；通过 38 项自动化测试及 Docker `SIGKILL` 重启实验验证中断任务恢复。
+> **AgentFlow Runtime｜Java 17 / Spring Boot / JDBC / Docker** 设计并实现面向 Agent 长任务的异步运行时，支持 requestId 幂等接纳、显式状态机、任务级 deadline、有限重试、step trace 与规则评测；以 Transactional Outbox 解决数据库与调度队列双写窗口，结合确认租约、指数退避和条件更新原子 claim 实现至少一次投递与幂等消费入口；通过 40 项自动化测试及 Docker `SIGKILL` 重启实验验证中断任务恢复。
 
 ## 更短的一行版本
 
-> 实现 Java Agent 长任务运行时，以 Transactional Outbox、租约重投和原子 claim 提升任务可靠性，并通过 Docker 强杀恢复实验与 38 项测试验证。
+> 实现 Java Agent 长任务运行时，以 Transactional Outbox、租约重投和原子 claim 提升任务可靠性，并通过 Docker 强杀恢复实验与 40 项测试验证。
 
 ## “项目是不是 AI 写的”回答
 

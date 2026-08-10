@@ -6,7 +6,7 @@
 
 核心闭环已经可以本地运行和演示。默认使用 Mock 模型和 Mock 天气工具，因此不依赖 API Key、云账号或外网。真实通义千问适配器已经实现，但未在没有用户密钥的情况下冒险调用。
 
-最新自动化验证结果：38 个测试，0 failures，0 errors，0 skipped。
+最新自动化验证结果：40 个测试，0 failures，0 errors，0 skipped。
 
 ## 一分钟项目介绍
 
@@ -24,13 +24,13 @@ AgentFlow Runtime 是一个面向长任务的最小 Agent 运行与反馈平台�
 | Spring Data JDBC / JdbcTemplate | 数据访问 | 保持 SQL 和持久化行为透明 |
 | H2 | 本地任务、步骤、评测、Bad Case 存储 | 为一天 MVP 选择；生产环境应换 MySQL/PostgreSQL |
 | Transactional Outbox + 有界内存队列 | 可靠投递事实与 Worker 唤醒 | 已实现 at-least-once 与原子 claim；生产下游换 RocketMQ |
-| Scheduled Worker | 异步任务消费 | 驱动状态机、工具执行、重试和评测 |
+| Scheduled dispatcher + bounded Worker pool | 异步任务消费 | 批量分发到固定四线程池，驱动状态机、工具执行、重试和评测，并以有界队列施加背压 |
 | ModelClient 端口 | Mock/千问切换 | 用适配器隔离模型供应商 |
 | DashScope OpenAI-compatible API | 可选真实千问调用 | 已实现、未用真实 Key 联调 |
 | Docker / Compose | 镜像与本地部署材料 | 已实际完成镜像构建、容器启动、健康检查、生产配置和持久化重启验证 |
 | Kubernetes YAML | Deployment、Service、ConfigMap、Secret 示例 | 已补结构测试并实际尝试 kind；受 cgroup v1 与 Docker Hub 代理阻塞，未声称部署成功 |
-| JUnit 5 / Spring Boot Test | 单元与集成测试 | 38 个测试全部通过；覆盖事务回滚、投递失败、租约重投、并发 claim、旧数据补偿与重启恢复 |
-| Actuator | 健康检查 | 提供 `/actuator/health` |
+| JUnit 5 / Spring Boot Test | 单元与集成测试 | 40 个测试全部通过；覆盖事务回滚、投递失败、租约重投、并发 claim、旧数据补偿、重启恢复、Worker 并发与 Prometheus 指标 |
+| Actuator + Micrometer Prometheus | 健康检查与运行指标 | 提供 `/actuator/health`、任务吞吐/耗时、Worker 队列及 Outbox 投递指标 |
 
 ## 和岗位 JD 的映射
 
@@ -39,7 +39,8 @@ AgentFlow Runtime 是一个面向长任务的最小 Agent 运行与反馈平台�
 - 存储：任务、执行步骤、评测结果和 Bad Case 持久化。
 - 上下文与 Prompt：本地 Prompt Registry 和版本选择。
 - 反馈处理：确定性评测、失败原因、Bad Case、版本回放。
-- 可观测：taskId/stepId 日志上下文、步骤耗时与错误码。
+- 可观测：taskId/stepId 日志上下文、步骤耗时与错误码、Prometheus Counter/Timer/Gauge。
+- 性能证据：同约束三轮本地压测中，完成吞吐中位数从 8.24 提升至 28.27 tasks/s（3.43x），P95 从 21.45 s 降至 4.80 s；明确不外推为生产容量。
 - 高可用思考：有限重试、幂等键、优雅停机、健康检查，以及对当前单机限制的明确认识。
 
 ## 五分钟演示

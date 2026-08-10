@@ -1,0 +1,65 @@
+package com.agentflow.runtime.observability;
+
+import com.agentflow.runtime.execution.TaskQueue;
+import com.agentflow.runtime.execution.WorkerExecutionPool;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import org.springframework.stereotype.Component;
+
+import java.time.Duration;
+
+@Component
+public class RuntimeMetrics {
+
+    private final MeterRegistry registry;
+    private final Counter tasksAccepted;
+    private final Counter idempotentHits;
+    private final Counter claimsSucceeded;
+    private final Counter claimsSkipped;
+    private final Counter taskRetries;
+    private final Counter workerRejections;
+    private final Counter relayAttempts;
+    private final Counter relayRedeliveries;
+    private final Counter relayFailures;
+    private final Counter recoveredTasks;
+
+    public RuntimeMetrics(MeterRegistry registry, TaskQueue taskQueue, WorkerExecutionPool workerPool) {
+        this.registry = registry;
+        this.tasksAccepted = registry.counter("agentflow.tasks.accepted");
+        this.idempotentHits = registry.counter("agentflow.tasks.idempotent.hits");
+        this.claimsSucceeded = registry.counter("agentflow.tasks.claims", "result", "succeeded");
+        this.claimsSkipped = registry.counter("agentflow.tasks.claims", "result", "skipped");
+        this.taskRetries = registry.counter("agentflow.tasks.retries");
+        this.workerRejections = registry.counter("agentflow.worker.submissions", "result", "rejected");
+        this.relayAttempts = registry.counter("agentflow.outbox.relay.attempts");
+        this.relayRedeliveries = registry.counter("agentflow.outbox.relay.redeliveries");
+        this.relayFailures = registry.counter("agentflow.outbox.relay.failures");
+        this.recoveredTasks = registry.counter("agentflow.tasks.recovered");
+        Gauge.builder("agentflow.queue.depth", taskQueue, TaskQueue::depth).register(registry);
+        Gauge.builder("agentflow.worker.active", workerPool, WorkerExecutionPool::activeCount).register(registry);
+        Gauge.builder("agentflow.worker.queue.depth", workerPool, WorkerExecutionPool::queueDepth).register(registry);
+    }
+
+    public void taskAccepted() { tasksAccepted.increment(); }
+    public void idempotentHit() { idempotentHits.increment(); }
+    public void claimSucceeded() { claimsSucceeded.increment(); }
+    public void claimSkipped() { claimsSkipped.increment(); }
+    public void taskRetried() { taskRetries.increment(); }
+    public void workerRejected() { workerRejections.increment(); }
+    public void relayAttempted(boolean redelivery) {
+        relayAttempts.increment();
+        if (redelivery) relayRedeliveries.increment();
+    }
+    public void relayFailed() { relayFailures.increment(); }
+    public void tasksRecovered(int count) { recoveredTasks.increment(count); }
+
+    public void taskCompleted(String outcome, Duration endToEnd) {
+        Timer.builder("agentflow.tasks.completion")
+                .tag("outcome", outcome)
+                .publishPercentileHistogram()
+                .register(registry)
+                .record(endToEnd);
+    }
+}

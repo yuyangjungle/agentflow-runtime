@@ -1,6 +1,7 @@
 package com.agentflow.runtime.outbox;
 
 import com.agentflow.runtime.execution.TaskQueue;
+import com.agentflow.runtime.observability.RuntimeMetrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -21,22 +22,25 @@ public class OutboxRelay {
     private final Duration acknowledgementTimeout;
     private final int batchSize;
     private final Clock clock;
+    private final RuntimeMetrics metrics;
 
     @Autowired
     public OutboxRelay(OutboxRepository outboxRepository, TaskQueue taskQueue,
                        @Value("${agentflow.outbox.acknowledgement-timeout-ms:5000}") long acknowledgementTimeoutMs,
-                       @Value("${agentflow.outbox.batch-size:100}") int batchSize) {
+                       @Value("${agentflow.outbox.batch-size:100}") int batchSize,
+                       RuntimeMetrics metrics) {
         this(outboxRepository, taskQueue, Duration.ofMillis(acknowledgementTimeoutMs), batchSize,
-                Clock.systemUTC());
+                Clock.systemUTC(), metrics);
     }
 
     OutboxRelay(OutboxRepository outboxRepository, TaskQueue taskQueue,
-                Duration acknowledgementTimeout, int batchSize, Clock clock) {
+                Duration acknowledgementTimeout, int batchSize, Clock clock, RuntimeMetrics metrics) {
         this.outboxRepository = outboxRepository;
         this.taskQueue = taskQueue;
         this.acknowledgementTimeout = acknowledgementTimeout;
         this.batchSize = batchSize;
         this.clock = clock;
+        this.metrics = metrics;
     }
 
     @Scheduled(fixedDelayString = "${agentflow.outbox.relay-delay-ms:100}",
@@ -50,10 +54,12 @@ public class OutboxRelay {
 
     private void dispatch(OutboxEvent event) {
         Instant now = clock.instant();
+        metrics.relayAttempted(event.status() == OutboxStatus.DISPATCHED);
         try {
             taskQueue.publish(event.taskId());
             outboxRepository.markDispatched(event.eventId(), now, now.plus(acknowledgementTimeout));
         } catch (RuntimeException exception) {
+            metrics.relayFailed();
             Duration retryDelay = retryDelay(event.attemptCount());
             outboxRepository.markFailed(event.eventId(), exception.getMessage(), now.plus(retryDelay));
             log.warn("Outbox dispatch failed eventId={} taskId={} retryInMs={}",
