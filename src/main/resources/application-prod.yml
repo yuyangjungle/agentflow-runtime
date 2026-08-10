@@ -1,6 +1,6 @@
 spring:
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:h2:file:/data/agentflow;MODE=PostgreSQL;DB_CLOSE_ON_EXIT=FALSE}
+    url: ${SPRING_DATASOURCE_URL:jdbc:h2:file:/data/agentflow;MODE=PostgreSQL;DB_CLOSE_ON_EXIT=FALSE;WRITE_DELAY=0}
 
 server:
   forward-headers-strategy: framework
@@ -16,5 +16,5 @@ management:
 info:
   app:
     name: AgentFlow Runtime
-    version: 0.1.0
+    version: 0.2.0
     mode: public-demo

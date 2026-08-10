@@ -21,6 +21,23 @@ CREATE TABLE IF NOT EXISTS agent_task (
 CREATE INDEX IF NOT EXISTS idx_agent_task_status ON agent_task(status);
 CREATE INDEX IF NOT EXISTS idx_agent_task_created_at ON agent_task(created_at);
 
+CREATE TABLE IF NOT EXISTS task_outbox (
+    event_id VARCHAR(64) PRIMARY KEY,
+    task_id VARCHAR(64) NOT NULL,
+    event_type VARCHAR(64) NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    attempt_count INTEGER NOT NULL,
+    next_attempt_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    last_error VARCHAR(1000),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    dispatched_at TIMESTAMP WITH TIME ZONE,
+    consumed_at TIMESTAMP WITH TIME ZONE,
+    CONSTRAINT fk_outbox_task FOREIGN KEY (task_id) REFERENCES agent_task(task_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_outbox_due ON task_outbox(status, next_attempt_at);
+CREATE INDEX IF NOT EXISTS idx_outbox_task ON task_outbox(task_id, status);
+
 CREATE TABLE IF NOT EXISTS task_step (
     step_id VARCHAR(64) PRIMARY KEY,
     task_id VARCHAR(64) NOT NULL,

@@ -1,0 +1,41 @@
+package com.agentflow.runtime.outbox;
+
+import com.agentflow.runtime.task.port.TaskRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+
+@Component
+public class InterruptedTaskRecovery {
+
+    private static final Logger log = LoggerFactory.getLogger(InterruptedTaskRecovery.class);
+    private final TaskRepository taskRepository;
+    private final OutboxRepository outboxRepository;
+    private final Clock clock = Clock.systemUTC();
+
+    public InterruptedTaskRecovery(TaskRepository taskRepository, OutboxRepository outboxRepository) {
+        this.taskRepository = taskRepository;
+        this.outboxRepository = outboxRepository;
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    @Transactional
+    public void recover() {
+        Instant now = clock.instant();
+        List<String> recovered = taskRepository.recoverInterrupted(now);
+        recovered.forEach(taskId -> outboxRepository.appendTaskDispatch(taskId, now));
+        List<String> orphanedQueued = outboxRepository.findQueuedTasksWithoutActiveEvent();
+        orphanedQueued.forEach(taskId -> outboxRepository.appendTaskDispatch(taskId, now));
+        if (!recovered.isEmpty() || !orphanedQueued.isEmpty()) {
+            log.warn("Recovered interrupted tasks={} orphanedQueuedTasks={}",
+                    recovered.size(), orphanedQueued.size());
+        }
+    }
+}

@@ -1,16 +1,16 @@
 # 项目状态与面试演示清单
 
-更新时间：2026-08-10
+更新时间：2026-08-11
 
 ## 结论
 
 核心闭环已经可以本地运行和演示。默认使用 Mock 模型和 Mock 天气工具，因此不依赖 API Key、云账号或外网。真实通义千问适配器已经实现，但未在没有用户密钥的情况下冒险调用。
 
-最新自动化验证结果：30 个测试，0 failures，0 errors，0 skipped。
+最新自动化验证结果：38 个测试，0 failures，0 errors，0 skipped。
 
 ## 一分钟项目介绍
 
-AgentFlow Runtime 是一个面向长任务的最小 Agent 运行与反馈平台。API 接收任务后先通过 `requestId` 保证幂等，再把任务持久化并放入有界队列；异步 Worker 驱动显式状态机，调用模型与工具，记录每一步 trace，并对暂时性故障做有限重试。任务结束后，确定性 Evaluator 自动判断结果质量，把失败样本沉淀为 Bad Case，并通过 Prompt 版本回放展示数据反馈闭环。
+AgentFlow Runtime 是一个面向长任务的最小 Agent 运行与反馈平台。API 通过 `requestId` 幂等接纳任务，并在同一事务写入任务与 Outbox；Relay 至少一次投递唤醒，Worker 原子 claim 防止重复执行。异步 Worker 驱动显式状态机、调用模型与工具、记录 trace，并对暂时性故障做有限重试。任务结束后，Evaluator 自动判断质量并沉淀 Bad Case。
 
 它重点回答的不是“如何做一个聊天页面”，而是“Agent 任务如何可靠运行、如何追踪、如何失败恢复、如何持续评测迭代”。
 
@@ -23,19 +23,19 @@ AgentFlow Runtime 是一个面向长任务的最小 Agent 运行与反馈平台�
 | WebFlux / Netty | HTTP API | 当前接口层是响应式；JDBC 仍为阻塞式，生产化会隔离线程池或改 R2DBC |
 | Spring Data JDBC / JdbcTemplate | 数据访问 | 保持 SQL 和持久化行为透明 |
 | H2 | 本地任务、步骤、评测、Bad Case 存储 | 为一天 MVP 选择；生产环境应换 MySQL/PostgreSQL |
-| 有界内存队列 | API 与 Worker 解耦 | 本地演示用；生产应换 RocketMQ/Kafka 并实现可靠投递 |
+| Transactional Outbox + 有界内存队列 | 可靠投递事实与 Worker 唤醒 | 已实现 at-least-once 与原子 claim；生产下游换 RocketMQ |
 | Scheduled Worker | 异步任务消费 | 驱动状态机、工具执行、重试和评测 |
 | ModelClient 端口 | Mock/千问切换 | 用适配器隔离模型供应商 |
 | DashScope OpenAI-compatible API | 可选真实千问调用 | 已实现、未用真实 Key 联调 |
 | Docker / Compose | 镜像与本地部署材料 | 已实际完成镜像构建、容器启动、健康检查、生产配置和持久化重启验证 |
 | Kubernetes YAML | Deployment、Service、ConfigMap、Secret 示例 | 已补结构测试并实际尝试 kind；受 cgroup v1 与 Docker Hub 代理阻塞，未声称部署成功 |
-| JUnit 5 / Spring Boot Test | 单元与集成测试 | 30 个测试全部通过；GitHub Actions 在 Java 17/Linux 上独立复现 |
+| JUnit 5 / Spring Boot Test | 单元与集成测试 | 38 个测试全部通过；覆盖事务回滚、投递失败、租约重投、并发 claim、旧数据补偿与重启恢复 |
 | Actuator | 健康检查 | 提供 `/actuator/health` |
 
 ## 和岗位 JD 的映射
 
 - 运行：显式任务状态机与异步 Worker。
-- 通信/调度：HTTP 接入、有界队列、消费者。
+- 通信/调度：HTTP 接入、Transactional Outbox、Relay、有界唤醒队列、原子消费者。
 - 存储：任务、执行步骤、评测结果和 Bad Case 持久化。
 - 上下文与 Prompt：本地 Prompt Registry 和版本选择。
 - 反馈处理：确定性评测、失败原因、Bad Case、版本回放。
@@ -93,9 +93,8 @@ $env:DASHSCOPE_MODEL = "qwen-plus"
 当前只能安全运行单副本，因为 H2 和队列都是进程本地状态。生产化优先顺序：
 
 1. H2 换 MySQL/PostgreSQL。
-2. 本地队列换 RocketMQ/Kafka。
-3. 使用 Outbox 或事务消息解决“数据库提交成功但入队失败”的双写一致性。
-4. 引入租约、心跳、超时扫描和死信队列，恢复 Worker 崩溃中的任务。
+2. Relay 下游从本地队列换 RocketMQ/Kafka（Outbox 保留）。
+3. 引入 owner 租约、心跳、超时扫描和死信队列，支持多副本 Worker 恢复。
 5. Nacos 管理配置和服务发现，Higress/MSE 承担网关鉴权、限流和模型路由。
 6. OpenTelemetry 补齐跨服务 trace 和指标。
 7. 再扩展 RAG、长期记忆、多 Agent 与 AgentScope 编排。
@@ -112,12 +111,14 @@ $env:DASHSCOPE_MODEL = "qwen-plus"
 
 ### 如何保证任务不丢？
 
-当前版本会在数据库事务提交成功后才发布本地队列，已经消除了 Worker 读取未提交任务的竞态；但提交与入队仍非原子操作。进程在提交后、发布前崩溃，或本地队列已满，仍可能留下未投递任务。生产方案是 Outbox：在同一数据库事务里写任务和事件，再由发布器可靠投递消息；消费者用 taskId/状态机做幂等处理。
+当前版本在同一事务写任务和 Outbox，Relay 对未确认事件租约重投；Worker 用条件更新原子 claim，并在 claim 事务内确认事件。队列满只会触发 Outbox 退避，不会丢投递意图。单实例重启能恢复中断状态；多副本仍需要 owner 租约与心跳。
 
 ## 本轮可靠性修正
 
 - `FAILED` 已统一为不可逆终态，避免与 `isTerminal()` 语义冲突。
-- 创建与自动重试都通过 `afterCommit` 发布本地队列消息。
+- 创建与自动重试都在业务事务内追加 Outbox 事件。
+- Relay 通过确认租约至少一次投递，队列失败指数退避。
+- Worker 原子 claim 并同事务确认 Outbox；单实例启动恢复中断任务。
 - Worker 使用显式短事务 claim/保存状态，模型和工具调用不跨数据库事务。
 - `timeoutSeconds` 现在限制从任务创建开始的 wall-clock 时间，超时会取消执行并持久化 `TASK_TIMEOUT`。
 - 未知 Worker 异常会落失败步骤、错误码和评测结果，不再只记录日志后把任务遗留在中间状态。

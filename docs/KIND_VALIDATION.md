@@ -36,7 +36,7 @@ Kubernetes manifests 已通过 YAML 解析和自动化结构测试，但本机�
 
 ```powershell
 kind create cluster --name agentflow --image kindest/node:v1.34.0@sha256:7416a61b42b1662ca6ca89f02028ac133a309a2a30ba309614e8ec94d976dc5a
-kind load docker-image agentflow-runtime:0.1.0 --name agentflow
+kind load docker-image agentflow-runtime:0.2.0 --name agentflow
 kubectl apply -f .\k8s\configmap.yaml
 kubectl apply -f .\k8s\service.yaml
 kubectl apply -f .\k8s\deployment.yaml

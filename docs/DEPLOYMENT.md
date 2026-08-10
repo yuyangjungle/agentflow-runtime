@@ -5,7 +5,7 @@
 ```powershell
 mvn test
 mvn package
-java -jar target/agentflow-runtime-0.1.0-SNAPSHOT.jar
+java -jar target/agentflow-runtime.jar
 ```
 
 Run the complete interview demo from another terminal:

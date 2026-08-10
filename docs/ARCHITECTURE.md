@@ -9,10 +9,13 @@ Client / Swagger
 TaskController
        |
        v
-TaskApplicationService ----> H2 Repositories
-       |
-       v
-TaskQueue
+TaskApplicationService ----> agent_task + task_outbox（同一事务）
+                                  |
+                                  v
+                             OutboxRelay
+                                  |
+                                  v
+                         LocalTaskQueue（唤醒提示）
        |
        v
 AgentWorker
@@ -37,7 +40,7 @@ Prompt、工具、模型、最大步骤、超时和重试属于控制面。MVP �
 
 | MVP | 生产扩展 |
 |---|---|
-| LocalTaskQueue | RocketMQ |
+| H2 Outbox + LocalTaskQueue | MySQL/PostgreSQL Outbox + RocketMQ |
 | LocalPromptRegistry | Nacos Prompt Registry |
 | Direct ModelClient | Higress/MSE AI Gateway |
 | 单机 API/Worker | Kubernetes 独立 Deployment |
@@ -50,10 +53,13 @@ API 根据请求量扩容；Worker 根据队列积压、任务等待时间和运
 
 ## 关键设计取舍
 
-1. 先持久化，并在数据库事务提交后再发布本地队列消息，避免 Worker 读取未提交任务。
+1. 任务与 Outbox 事件同事务持久化，Relay 在事务外投递，关闭数据库/队列双写窗口。
 2. API 不同步等待 Agent 长任务完成。
 3. 使用显式状态机，使重试、取消、恢复和排查可解释。
 4. 使用端口/适配器隔离本地组件与阿里云生产组件。
 5. Mock 模型和工具保证面试演示确定、可重复。
 6. claim、状态和结果分别使用短事务；模型与工具外部 IO 不持有数据库事务。
 7. 任务 wall-clock deadline 由有界执行线程池强制执行，超时阶段会被取消。
+8. Relay 采用 at-least-once 唤醒语义；Worker 用条件更新原子 claim，实现任务执行入口幂等。
+9. `DISPATCHED` 只是带期限的租约，不是永久成功；Worker 未确认时事件会再次投递。
+10. 单实例启动时恢复中断状态并创建新事件；多副本恢复必须升级为实例租约/心跳扫描。
