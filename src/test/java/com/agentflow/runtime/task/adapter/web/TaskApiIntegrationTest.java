@@ -83,6 +83,27 @@ class TaskApiIntegrationTest {
     }
 
     @Test
+    void executesACompoundGoalAsAReActStyleMultiToolLoop() {
+        TaskResponse created = create(Map.of(
+                "requestId", "multi-tool-001",
+                "userId", "candidate",
+                "goal", "查询杭州天气并计算 17 * 23，再给出出行建议",
+                "maxSteps", 4));
+
+        TaskResponse completed = awaitTerminal(created.taskId(), Duration.ofSeconds(5));
+        assertThat(completed.status().name()).isEqualTo("SUCCEEDED");
+        assertThat(completed.currentStep()).isEqualTo(2);
+        assertThat(completed.result()).contains("天气依据").contains("计算结果：391").contains("出行建议");
+
+        client.get().uri("/api/v1/tasks/{taskId}/steps", created.taskId())
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$[0].toolName").isEqualTo("weather")
+                .jsonPath("$[1].toolName").isEqualTo("calculator");
+    }
+
+    @Test
     void concurrentRequestsReturnTheSameTask() {
         Map<String, Object> request = Map.of(
                 "requestId", "concurrent-idempotent-001",

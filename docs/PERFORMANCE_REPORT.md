@@ -52,6 +52,9 @@ This improves throughput without weakening the Transactional Outbox or at-least-
 - `agentflow_worker_active`
 - `agentflow_worker_queue_depth`
 - `agentflow_worker_submissions_total{result="rejected"}`
+- `agentflow_agent_decisions_total{type="tool|final"}`
+- `agentflow_agent_tool_calls_total{tool=...,outcome="succeeded"}`
+- `agentflow_agent_step_budget_exhaustions_total`
 
 Useful alert candidates are sustained worker rejection, a growing local queue, Outbox redelivery, relay failure, and a rising completion-latency histogram.
 

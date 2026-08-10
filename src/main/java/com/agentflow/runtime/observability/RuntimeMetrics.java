@@ -24,6 +24,7 @@ public class RuntimeMetrics {
     private final Counter relayRedeliveries;
     private final Counter relayFailures;
     private final Counter recoveredTasks;
+    private final Counter stepBudgetExhaustions;
 
     public RuntimeMetrics(MeterRegistry registry, TaskQueue taskQueue, WorkerExecutionPool workerPool) {
         this.registry = registry;
@@ -37,6 +38,7 @@ public class RuntimeMetrics {
         this.relayRedeliveries = registry.counter("agentflow.outbox.relay.redeliveries");
         this.relayFailures = registry.counter("agentflow.outbox.relay.failures");
         this.recoveredTasks = registry.counter("agentflow.tasks.recovered");
+        this.stepBudgetExhaustions = registry.counter("agentflow.agent.step.budget.exhaustions");
         Gauge.builder("agentflow.queue.depth", taskQueue, TaskQueue::depth).register(registry);
         Gauge.builder("agentflow.worker.active", workerPool, WorkerExecutionPool::activeCount).register(registry);
         Gauge.builder("agentflow.worker.queue.depth", workerPool, WorkerExecutionPool::queueDepth).register(registry);
@@ -54,6 +56,13 @@ public class RuntimeMetrics {
     }
     public void relayFailed() { relayFailures.increment(); }
     public void tasksRecovered(int count) { recoveredTasks.increment(count); }
+    public void agentDecision(String type) {
+        registry.counter("agentflow.agent.decisions", "type", type).increment();
+    }
+    public void toolCompleted(String toolName) {
+        registry.counter("agentflow.agent.tool.calls", "tool", toolName, "outcome", "succeeded").increment();
+    }
+    public void stepBudgetExhausted() { stepBudgetExhaustions.increment(); }
 
     public void taskCompleted(String outcome, Duration endToEnd) {
         Timer.builder("agentflow.tasks.completion")

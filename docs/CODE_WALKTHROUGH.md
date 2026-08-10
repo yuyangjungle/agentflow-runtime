@@ -97,8 +97,10 @@ CREATED -> QUEUED
 Worker 消费后继续驱动：
 
 ```text
-QUEUED -> RUNNING -> WAITING_TOOL -> RUNNING
-        -> WAITING_MODEL -> RUNNING -> SUCCEEDED
+QUEUED -> RUNNING -> WAITING_MODEL -> RUNNING -> WAITING_TOOL -> RUNNING
+                               ^                                  |
+                               |---------- next decision ----------|
+WAITING_MODEL -> RUNNING -> SUCCEEDED（FINAL）
 ```
 
 发生暂时故障时：
@@ -109,7 +111,15 @@ RUNNING/WAITING_TOOL -> RETRYING -> QUEUED -> RUNNING
 
 `SUCCEEDED`、`FAILED`、`CANCELLED` 都是不可逆终态。人工重放不复活旧任务；未来应创建新的 task/attempt，并保留原执行记录。
 
-### 7. Transactional Outbox 如何关闭双写窗口
+### 7. 有界 Agent loop
+
+`ModelClient#decide` 每轮返回严格的 `AgentDecision`：调用白名单工具，或提交最终答案。`maxSteps` 统计工具调用次数，模型最多做 `maxSteps + 1` 次决策；预算耗尽后仍要求工具会落为 `STEP_BUDGET_EXCEEDED`。
+
+成功工具步骤会持久化。Worker 在 retry 或重启恢复后从步骤表重建 `ToolObservation`，避免完全丢失已经获得的上下文。模型/工具调用仍位于数据库事务外，只有状态与步骤写入使用短事务。
+
+当前不记录私有 chain-of-thought。trace 记录可审计的工具输入、观察、状态、耗时和最终答案；这是有界 action/observation loop，而不是无约束自治 Agent。
+
+### 8. Transactional Outbox 如何关闭双写窗口
 
 v0.2 创建流程是：
 
@@ -128,7 +138,7 @@ BEGIN -> 插入 agent_task -> 插入 task_outbox -> COMMIT
 
 这叫 at-least-once delivery + idempotent consumer，不要笼统宣称 exactly-once。外部工具调用如果有副作用，还必须把 `taskId/stepId` 作为下游幂等键。
 
-### 8. 面试标准回答
+### 9. 面试标准回答
 
 #### 为什么需要 requestId，taskId 不够吗？
 
@@ -146,7 +156,7 @@ BEGIN -> 插入 agent_task -> 插入 task_outbox -> COMMIT
 
 Controller 处理协议和输入边界，Application Service 编排用例，领域对象维护状态不变量，Repository/Queue 接口隔离基础设施。这样更容易测试、替换存储和演进消息系统。
 
-### 9. 本章自测
+### 10. 本章自测
 
 不看答案，尝试口述：
 
@@ -157,3 +167,4 @@ Controller 处理协议和输入边界，Application Service 编排用例，领�
 5. `@Transactional` 为什么不能保证数据库和队列原子性？
 6. `AgentTask` 为什么不设计成只有 getter/setter 的普通对象？
 7. 如果把本地队列换成 RocketMQ，哪些类应该改，哪些类不应该改？
+8. `maxSteps` 如何阻止模型无限调用工具？重启后观察上下文从哪里恢复？

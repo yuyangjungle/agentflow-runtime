@@ -2,7 +2,7 @@
 
 ## 30 秒版本
 
-> 我做了一个 Java/Spring Boot 的 Agent 长任务运行时。它不是聊天 UI，而是解决任务如何可靠接纳、异步执行、失败恢复和评测。v0.2 用 Transactional Outbox 把任务与调度事件同事务落库，Relay 至少一次投递，Worker 用条件更新原子抢占；我还用 Docker 强杀实验验证同一任务能从 `WAITING_MODEL` 在重启后恢复到 `SUCCEEDED`。项目有 41 项自动化测试，并明确保留了单实例、H2 和外部副作用幂等等生产化边界。
+> 我做了一个 Java/Spring Boot 的 Agent 长任务运行时。它不是聊天 UI，而是解决任务如何可靠接纳、异步执行、失败恢复和评测。v0.2 用 Transactional Outbox 把任务与调度事件同事务落库，Relay 至少一次投递，Worker 用条件更新原子抢占；运行层支持有界的模型决策—工具—观察循环。我还用 Docker 强杀和 kind Pod 替换验证恢复。项目有 48 项自动化测试，并明确保留了单实例、H2 和外部副作用幂等等生产化边界。
 
 ## 2 分钟版本
 
@@ -25,18 +25,18 @@
 3. 核心 bug：数据库提交与内存入队不是原子操作。
 4. v0.2：同事务 Outbox、Relay 租约重投、原子 claim、同事务 ack。
 5. 故障矩阵：提交前、入队前、入队后、claim 前、claim 后分别如何恢复。
-6. 验证：41 tests、Docker `SIGKILL`、Compose 持久化、kind/PVC/Pod 自愈、安全配置、浏览器检查、GitHub Actions。
-7. 边界：单实例、H2、单 Tool step、没有 RocketMQ/Nacos/ACK 实接。
+6. 验证：48 tests、复合目标/步骤预算、千问 HTTP 契约、Docker `SIGKILL`、kind/PVC/Pod 自愈、GitHub Actions。
+7. 边界：单实例、H2、没有 RocketMQ/Nacos/ACK 实接；无千问 Key，未做真实模型调用；无反思/多智能体。
 8. 演进：共享数据库与 MQ、分布式 lease、下游幂等、指标与 SLO。
 9. 性能：先用基线定位串行消费与租约放大，再用有界并发优化；三轮同条件复测并说明测量边界。
 
 ## 简历 bullet（推荐版本）
 
-> **AgentFlow Runtime｜Java 17 / Spring Boot / JDBC / Docker / Kubernetes** 设计并实现面向 Agent 长任务的异步运行时，支持 requestId 幂等接纳、显式状态机、任务级 deadline、有限重试、step trace 与规则评测；以 Transactional Outbox 解决数据库与调度队列双写窗口，结合确认租约、指数退避和条件更新原子 claim 实现至少一次投递与幂等消费入口；通过 41 项自动化测试、Docker `SIGKILL` 重启实验及 kind Pod 自愈/PVC 存续实验验证可靠性。
+> **AgentFlow Runtime｜Java 17 / Spring Boot / JDBC / Docker / Kubernetes** 设计并实现面向 Agent 长任务的异步运行时，支持有界模型决策—工具—观察循环、requestId 幂等接纳、显式状态机、deadline、有限重试、step trace 与规则评测；以 Transactional Outbox、确认租约和原子 claim 实现至少一次投递与幂等消费入口；通过 48 项测试、Docker `SIGKILL`、kind Pod 自愈/PVC 存续及千问 HTTP 契约测试验证。
 
 ## 更短的一行版本
 
-> 实现 Java Agent 长任务运行时，以 Transactional Outbox、租约重投和原子 claim 提升任务可靠性，并通过 Docker 强杀、kind Pod 自愈/PVC 存续实验与 41 项测试验证。
+> 实现有界多工具 Agent 长任务运行时，以 Transactional Outbox、租约重投和原子 claim 提升可靠性，并通过 Docker/kind 故障实验、千问契约与 48 项测试验证。
 
 ## “项目是不是 AI 写的”回答
 
@@ -50,5 +50,5 @@
   - 正确：“当前是单实例可验证原型，分布式演进路径明确。”
 - 错误：“用了 RocketMQ/Nacos/Kubernetes。”
   - 正确：“提供接口或清单映射，但尚未真实接入/成功部署。”
-- 错误：“实现了完整 Agent/ReAct。”
-  - 正确：“当前是一轮 tool-selection/action/answer，重点在 runtime 可靠性。”
+- 错误：“实现了完整自主 Agent/ReAct 和真实千问联调。”
+  - 正确：“实现了有界的 tool/action/observation 循环和千问 HTTP 契约测试；没有反思、多智能体或真实 Key 联调。”

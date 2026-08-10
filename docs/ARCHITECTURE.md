@@ -21,9 +21,10 @@ TaskApplicationService ----> agent_task + task_outbox（同一事务）
 AgentWorker
        |
        v
-AgentRuntime ----> ModelClient
-       |          ToolRegistry
-       |          PromptRegistry
+Bounded Agent loop ----> ModelClient (Mock / Qwen JSON decision)
+       |                ToolRegistry
+       |                persisted ToolObservation
+       |                maxSteps + deadline
        v
 Evaluator ----> EvaluationResult / BadCase
 ```
@@ -63,3 +64,5 @@ API 根据请求量扩容；Worker 根据队列积压、任务等待时间和运
 8. Relay 采用 at-least-once 唤醒语义；Worker 用条件更新原子 claim，实现任务执行入口幂等。
 9. `DISPATCHED` 只是带期限的租约，不是永久成功；Worker 未确认时事件会再次投递。
 10. 单实例启动时恢复中断状态并创建新事件；多副本恢复必须升级为实例租约/心跳扫描。
+11. Agent 每轮只接受 `TOOL` 或 `FINAL` 决策；工具调用受 `maxSteps` 限制，成功观察持久化并在重试/恢复后重建。
+12. 不存储模型私有思维链；当前是有界 action/observation loop，不声称反思、多智能体或开放式自治。

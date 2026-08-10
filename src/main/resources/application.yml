@@ -39,7 +39,7 @@ agentflow:
   model:
     provider: ${AGENTFLOW_MODEL_PROVIDER:mock}
     name: ${DASHSCOPE_MODEL:qwen-plus}
-    base-url: ${DASHSCOPE_BASE_URL:http://localhost:9999/compatible-mode/v1}
+    base-url: ${DASHSCOPE_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
     api-key: ${DASHSCOPE_API_KEY:}
   worker:
     poll-delay-ms: 10

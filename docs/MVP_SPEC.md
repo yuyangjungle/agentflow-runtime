@@ -96,7 +96,7 @@ badCaseId、taskId、category、traceSnapshot、promptVersion、modelName、crea
 5. 工具参数必须校验。
 6. 所有失败必须保存错误类型和步骤轨迹。
 7. `FAILED` 是不可逆终态，不能静默重新入队。
-8. 单个任务最多执行 maxSteps；当前 MVP 固定执行单 Tool step，多步循环属于下一阶段。
+8. 单个任务最多执行 maxSteps 次工具调用；模型在每轮返回 TOOL 或 FINAL，超过预算继续请求工具时进入 `STEP_BUDGET_EXCEEDED`。
 9. 任务到达 timeoutSeconds deadline 后必须中断当前阶段并进入 FAILED。
 
 取消和人工重放 API 尚未实现；`FAILED` 在当前状态机中是不可逆终态，未来重放应创建新的 task/attempt。
