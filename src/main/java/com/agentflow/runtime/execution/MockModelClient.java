@@ -3,6 +3,8 @@ package com.agentflow.runtime.execution;
 import org.springframework.stereotype.Component;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
+import java.time.Duration;
+
 @Component
 @ConditionalOnProperty(name = "agentflow.model.provider", havingValue = "mock", matchIfMissing = true)
 public class MockModelClient implements ModelClient {
@@ -16,7 +18,8 @@ public class MockModelClient implements ModelClient {
     }
 
     @Override
-    public String generateAnswer(String goal, String toolName, String toolOutput, String promptVersion) {
+    public String generateAnswer(String goal, String toolName, String toolOutput, String promptVersion,
+                                 Duration timeout) {
         if ("weather".equals(toolName)) {
             if (promptVersion.endsWith("1.0.0")) {
                 return "查询完成：" + toolOutput + "。";

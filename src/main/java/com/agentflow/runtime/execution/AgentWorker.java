@@ -13,7 +13,8 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -31,17 +32,25 @@ public class AgentWorker {
     private final ToolRegistry toolRegistry;
     private final ModelClient modelClient;
     private final TaskEvaluator evaluator;
+    private final AfterCommitTaskPublisher taskPublisher;
+    private final TimedExecution timedExecution;
+    private final TransactionTemplate transactions;
     private final Clock clock = Clock.systemUTC();
 
     public AgentWorker(TaskQueue taskQueue, TaskRepository taskRepository,
                        TaskStepRepository stepRepository, ToolRegistry toolRegistry,
-                       ModelClient modelClient, TaskEvaluator evaluator) {
+                       ModelClient modelClient, TaskEvaluator evaluator,
+                       AfterCommitTaskPublisher taskPublisher, TimedExecution timedExecution,
+                       PlatformTransactionManager transactionManager) {
         this.taskQueue = taskQueue;
         this.taskRepository = taskRepository;
         this.stepRepository = stepRepository;
         this.toolRegistry = toolRegistry;
         this.modelClient = modelClient;
         this.evaluator = evaluator;
+        this.taskPublisher = taskPublisher;
+        this.timedExecution = timedExecution;
+        this.transactions = new TransactionTemplate(transactionManager);
     }
 
     @Scheduled(fixedDelayString = "${agentflow.worker.poll-delay-ms:100}")
@@ -57,37 +66,73 @@ public class AgentWorker {
         }
     }
 
-    @Transactional
     void process(String taskId) {
-        AgentTask task = taskRepository.findById(taskId).orElse(null);
-        if (task == null || task.status().isTerminal() || task.status() != TaskStatus.QUEUED) {
+        AgentTask task = transactions.execute(ignored -> claim(taskId));
+        if (task == null) {
             return;
         }
 
-        Instant now = clock.instant();
-        task.transitionTo(TaskStatus.RUNNING, now);
-        taskRepository.update(task);
-
-        String toolName = modelClient.chooseTool(task.goal());
-        task.transitionTo(TaskStatus.WAITING_TOOL, clock.instant());
-        taskRepository.update(task);
+        Instant deadline = task.createdAt().plusSeconds(task.timeoutSeconds());
         Instant started = clock.instant();
+        String toolName = null;
 
         try {
+            toolName = timedExecution.call("tool selection", remaining(deadline),
+                    () -> modelClient.chooseTool(task.goal()));
+            String selectedTool = toolName;
+            transactions.executeWithoutResult(ignored -> {
+                task.transitionTo(TaskStatus.WAITING_TOOL, clock.instant());
+                taskRepository.update(task);
+            });
+
             injectFailureIfRequested(task);
-            String toolOutput = toolRegistry.required(toolName).execute(task.goal());
+            started = clock.instant();
+            String toolOutput = timedExecution.call("tool execution", remaining(deadline),
+                    () -> toolRegistry.required(selectedTool).execute(task.goal()));
             task.advanceStep(clock.instant());
-            stepRepository.insert(step(task, toolName, task.goal(), toolOutput, "SUCCEEDED", started));
-            task.transitionTo(TaskStatus.RUNNING, clock.instant());
-            String answer = modelClient.generateAnswer(task.goal(), toolName, toolOutput, task.promptVersion());
-            task.complete(answer, clock.instant());
-            taskRepository.update(task);
-            evaluator.evaluate(task);
+            Instant toolStarted = started;
+            transactions.executeWithoutResult(ignored -> {
+                stepRepository.insert(toolStep(task, selectedTool, task.goal(), toolOutput,
+                        "SUCCEEDED", toolStarted));
+                task.transitionTo(TaskStatus.RUNNING, clock.instant());
+                task.transitionTo(TaskStatus.WAITING_MODEL, clock.instant());
+                taskRepository.update(task);
+            });
+
+            Duration modelBudget = remaining(deadline);
+            String answer = timedExecution.call("model answer generation", modelBudget,
+                    () -> modelClient.generateAnswer(task.goal(), selectedTool, toolOutput,
+                            task.promptVersion(), modelBudget));
+            transactions.executeWithoutResult(ignored -> {
+                task.transitionTo(TaskStatus.RUNNING, clock.instant());
+                task.complete(answer, clock.instant());
+                taskRepository.update(task);
+                evaluator.evaluate(task);
+            });
             log.info("Task completed with tool={} steps={} retries={}", toolName, task.currentStep(), task.retryCount());
         } catch (TemporaryExecutionException exception) {
-            stepRepository.insert(step(task, toolName, task.goal(), exception.getMessage(), "FAILED", started));
-            retryOrFail(task, exception.getCode());
+            String failedTool = toolName;
+            Instant failedStarted = started;
+            transactions.executeWithoutResult(ignored -> {
+                stepRepository.insert(toolStep(task, failedTool, task.goal(), exception.getMessage(),
+                        "FAILED", failedStarted));
+                retryOrFail(task, exception.getCode());
+            });
+        } catch (TaskDeadlineExceededException exception) {
+            failPermanently(taskId, toolName, started, "TASK_TIMEOUT", exception);
+        } catch (RuntimeException exception) {
+            failPermanently(taskId, toolName, started, "UNEXPECTED_WORKER_ERROR", exception);
         }
+    }
+
+    private AgentTask claim(String taskId) {
+        AgentTask task = taskRepository.findById(taskId).orElse(null);
+        if (task == null || task.status().isTerminal() || task.status() != TaskStatus.QUEUED) {
+            return null;
+        }
+        task.transitionTo(TaskStatus.RUNNING, clock.instant());
+        taskRepository.update(task);
+        return task;
     }
 
     private void injectFailureIfRequested(AgentTask task) {
@@ -100,6 +145,9 @@ public class AgentWorker {
         if (task.failureMode() == FailureMode.PERMANENT_TOOL_FAILURE) {
             throw new TemporaryExecutionException("TOOL_UNAVAILABLE", "Simulated permanent tool failure");
         }
+        if (task.failureMode() == FailureMode.UNEXPECTED_WORKER_FAILURE) {
+            throw new IllegalStateException("Simulated unexpected worker failure");
+        }
     }
 
     private void retryOrFail(AgentTask task, String errorCode) {
@@ -108,7 +156,7 @@ public class AgentWorker {
             taskRepository.update(task);
             task.transitionTo(TaskStatus.QUEUED, clock.instant());
             taskRepository.update(task);
-            taskQueue.publish(task.taskId());
+            taskPublisher.publish(task.taskId());
             log.warn("Task scheduled for retry code={} retry={}", errorCode, task.retryCount());
         } else {
             task.fail(errorCode, clock.instant());
@@ -118,13 +166,49 @@ public class AgentWorker {
         }
     }
 
-    private TaskStep step(AgentTask task, String toolName, String input, String output,
-                          String status, Instant started) {
+    private void failPermanently(String taskId, String toolName, Instant started,
+                                 String errorCode, RuntimeException exception) {
+        transactions.executeWithoutResult(ignored -> {
+            AgentTask persisted = taskRepository.findById(taskId).orElse(null);
+            if (persisted == null || persisted.status().isTerminal()) {
+                return;
+            }
+            stepRepository.insert(failureStep(persisted, toolName, exception.getMessage(), started));
+            persisted.fail(errorCode, clock.instant());
+            taskRepository.update(persisted);
+            evaluator.evaluate(persisted);
+        });
+        log.error("Task failed permanently code={}", errorCode, exception);
+    }
+
+    private Duration remaining(Instant deadline) {
+        return Duration.between(clock.instant(), deadline);
+    }
+
+    private TaskStep toolStep(AgentTask task, String toolName, String input, String output,
+                              String status, Instant started) {
         long duration = Math.max(0, Duration.between(started, clock.instant()).toMillis());
         int sequence = "SUCCEEDED".equals(status) ? task.currentStep() : task.currentStep() + 1;
         return new TaskStep(UUID.randomUUID().toString(), task.taskId(), sequence,
-                TaskActionType.TOOL, toolName, input, output, status, duration,
+                TaskActionType.TOOL, toolName, summarize(input, 2_000), summarize(output, 4_000),
+                status, duration,
                 task.retryCount(), clock.instant());
+    }
+
+    private TaskStep failureStep(AgentTask task, String toolName, String message, Instant started) {
+        long duration = Math.max(0, Duration.between(started, clock.instant()).toMillis());
+        String output = message == null || message.isBlank() ? "Unexpected worker failure" : message;
+        return new TaskStep(UUID.randomUUID().toString(), task.taskId(), task.currentStep() + 1,
+                TaskActionType.SYSTEM, toolName, summarize(task.goal(), 2_000), summarize(output, 4_000),
+                "FAILED", duration,
+                task.retryCount(), clock.instant());
+    }
+
+    private String summarize(String value, int maxLength) {
+        if (value == null || value.length() <= maxLength) {
+            return value;
+        }
+        return value.substring(0, maxLength - 1) + "…";
     }
 
     private static final class TemporaryExecutionException extends RuntimeException {

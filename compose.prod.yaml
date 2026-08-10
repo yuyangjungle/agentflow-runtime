@@ -1,0 +1,25 @@
+name: agentflow-runtime-prod
+
+services:
+  agentflow-runtime:
+    image: ${AGENTFLOW_IMAGE:-agentflow-runtime:0.1.0}
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${AGENTFLOW_PORT:-8080}:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      AGENTFLOW_MODEL_PROVIDER: mock
+      AGENTFLOW_WRITE_TOKEN: ${AGENTFLOW_WRITE_TOKEN:?Set AGENTFLOW_WRITE_TOKEN in .env.prod}
+    volumes:
+      - agentflow-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 768m
+    cpus: 1.0
+
+volumes:
+  agentflow-data:

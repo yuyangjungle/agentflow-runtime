@@ -175,6 +175,26 @@ class TaskApiIntegrationTest {
     }
 
     @Test
+    void unexpectedWorkerFailureBecomesAnObservableTerminalFailure() {
+        TaskResponse created = create(Map.of(
+                "requestId", "unexpected-worker-failure-001",
+                "userId", "candidate",
+                "goal", "calculate 17 * 23",
+                "failureMode", "UNEXPECTED_WORKER_FAILURE"));
+
+        TaskResponse completed = awaitTerminal(created.taskId(), Duration.ofSeconds(5));
+        assertThat(completed.status().name()).isEqualTo("FAILED");
+        assertThat(completed.errorCode()).isEqualTo("UNEXPECTED_WORKER_ERROR");
+
+        client.get().uri("/api/v1/tasks/{taskId}/steps", created.taskId())
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$[0].actionType").isEqualTo("SYSTEM")
+                .jsonPath("$[0].status").isEqualTo("FAILED");
+    }
+
+    @Test
     void newerPromptVersionFixesTheQualityFailure() {
         Map<String, Object> base = Map.of(
                 "userId", "candidate",

@@ -40,7 +40,8 @@ public class DashScopeModelClient implements ModelClient {
     }
 
     @Override
-    public String generateAnswer(String goal, String toolName, String toolOutput, String promptVersion) {
+    public String generateAnswer(String goal, String toolName, String toolOutput, String promptVersion,
+                                 Duration timeout) {
         Map<String, Object> request = Map.of(
                 "model", model,
                 "temperature", 0.1,
@@ -53,7 +54,7 @@ public class DashScopeModelClient implements ModelClient {
                 .bodyValue(request)
                 .retrieve()
                 .bodyToMono(ChatResponse.class)
-                .block(Duration.ofSeconds(20));
+                .block(timeout);
         if (response == null || response.choices() == null || response.choices().isEmpty()
                 || response.choices().get(0).message() == null) {
             throw new IllegalStateException("Qwen returned an empty response");
