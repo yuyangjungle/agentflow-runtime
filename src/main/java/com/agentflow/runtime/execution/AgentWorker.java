@@ -8,10 +8,12 @@ import com.agentflow.runtime.task.domain.TaskStep;
 import com.agentflow.runtime.task.port.TaskRepository;
 import com.agentflow.runtime.task.port.TaskStepRepository;
 import com.agentflow.runtime.evaluation.TaskEvaluator;
+import com.agentflow.runtime.observability.RuntimeMetrics;
 import com.agentflow.runtime.outbox.OutboxRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -35,6 +37,9 @@ public class AgentWorker {
     private final TaskEvaluator evaluator;
     private final OutboxRepository outboxRepository;
     private final TimedExecution timedExecution;
+    private final WorkerExecutionPool workerPool;
+    private final RuntimeMetrics metrics;
+    private final int dispatchBatchSize;
     private final TransactionTemplate transactions;
     private final Clock clock = Clock.systemUTC();
 
@@ -42,7 +47,9 @@ public class AgentWorker {
                        TaskStepRepository stepRepository, ToolRegistry toolRegistry,
                        ModelClient modelClient, TaskEvaluator evaluator,
                        OutboxRepository outboxRepository, TimedExecution timedExecution,
-                       PlatformTransactionManager transactionManager) {
+                       WorkerExecutionPool workerPool, RuntimeMetrics metrics,
+                       PlatformTransactionManager transactionManager,
+                       @Value("${agentflow.worker.dispatch-batch-size:32}") int dispatchBatchSize) {
         this.taskQueue = taskQueue;
         this.taskRepository = taskRepository;
         this.stepRepository = stepRepository;
@@ -51,13 +58,29 @@ public class AgentWorker {
         this.evaluator = evaluator;
         this.outboxRepository = outboxRepository;
         this.timedExecution = timedExecution;
+        this.workerPool = workerPool;
+        this.metrics = metrics;
+        if (dispatchBatchSize < 1) {
+            throw new IllegalArgumentException("Worker dispatch batch size must be positive");
+        }
+        this.dispatchBatchSize = dispatchBatchSize;
         this.transactions = new TransactionTemplate(transactionManager);
     }
 
     @Scheduled(fixedDelayString = "${agentflow.worker.poll-delay-ms:100}",
             initialDelayString = "${agentflow.worker.initial-delay-ms:0}")
     public void poll() {
-        taskQueue.poll().ifPresent(this::processSafely);
+        for (int i = 0; i < dispatchBatchSize; i++) {
+            String taskId = taskQueue.poll().orElse(null);
+            if (taskId == null) {
+                return;
+            }
+            if (!workerPool.submit(() -> processSafely(taskId))) {
+                metrics.workerRejected();
+                log.warn("Worker execution pool is full; Outbox lease will redeliver taskId={}", taskId);
+                return;
+            }
+        }
     }
 
     private void processSafely(String taskId) {
@@ -111,15 +134,21 @@ public class AgentWorker {
                 taskRepository.update(task);
                 evaluator.evaluate(task);
             });
+            metrics.taskCompleted("succeeded", Duration.between(task.createdAt(), clock.instant()));
             log.info("Task completed with tool={} steps={} retries={}", toolName, task.currentStep(), task.retryCount());
         } catch (TemporaryExecutionException exception) {
             String failedTool = toolName;
             Instant failedStarted = started;
-            transactions.executeWithoutResult(ignored -> {
+            TaskStatus outcome = transactions.execute(ignored -> {
                 stepRepository.insert(toolStep(task, failedTool, task.goal(), exception.getMessage(),
                         "FAILED", failedStarted));
-                retryOrFail(task, exception.getCode());
+                return retryOrFail(task, exception.getCode());
             });
+            if (outcome == TaskStatus.QUEUED) {
+                metrics.taskRetried();
+            } else if (outcome == TaskStatus.FAILED) {
+                metrics.taskCompleted("failed", Duration.between(task.createdAt(), clock.instant()));
+            }
         } catch (TaskDeadlineExceededException exception) {
             failPermanently(taskId, toolName, started, "TASK_TIMEOUT", exception);
         } catch (RuntimeException exception) {
@@ -132,6 +161,9 @@ public class AgentWorker {
         AgentTask task = taskRepository.claimQueued(taskId, now).orElse(null);
         if (task != null) {
             outboxRepository.markConsumedForTask(taskId, now);
+            metrics.claimSucceeded();
+        } else {
+            metrics.claimSkipped();
         }
         return task;
     }
@@ -151,7 +183,7 @@ public class AgentWorker {
         }
     }
 
-    private void retryOrFail(AgentTask task, String errorCode) {
+    private TaskStatus retryOrFail(AgentTask task, String errorCode) {
         if (task.retryCount() < task.maxRetries()) {
             task.recordRetry(errorCode, clock.instant());
             taskRepository.update(task);
@@ -165,20 +197,25 @@ public class AgentWorker {
             evaluator.evaluate(task);
             log.error("Task failed permanently code={}", errorCode);
         }
+        return task.status();
     }
 
     private void failPermanently(String taskId, String toolName, Instant started,
                                  String errorCode, RuntimeException exception) {
-        transactions.executeWithoutResult(ignored -> {
+        Instant failedTaskCreatedAt = transactions.execute(ignored -> {
             AgentTask persisted = taskRepository.findById(taskId).orElse(null);
             if (persisted == null || persisted.status().isTerminal()) {
-                return;
+                return null;
             }
             stepRepository.insert(failureStep(persisted, toolName, exception.getMessage(), started));
             persisted.fail(errorCode, clock.instant());
             taskRepository.update(persisted);
             evaluator.evaluate(persisted);
+            return persisted.createdAt();
         });
+        if (failedTaskCreatedAt != null) {
+            metrics.taskCompleted("failed", Duration.between(failedTaskCreatedAt, clock.instant()));
+        }
         log.error("Task failed permanently code={}", errorCode, exception);
     }
 

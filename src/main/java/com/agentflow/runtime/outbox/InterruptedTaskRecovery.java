@@ -1,5 +1,6 @@
 package com.agentflow.runtime.outbox;
 
+import com.agentflow.runtime.observability.RuntimeMetrics;
 import com.agentflow.runtime.task.port.TaskRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,10 +20,13 @@ public class InterruptedTaskRecovery {
     private final TaskRepository taskRepository;
     private final OutboxRepository outboxRepository;
     private final Clock clock = Clock.systemUTC();
+    private final RuntimeMetrics metrics;
 
-    public InterruptedTaskRecovery(TaskRepository taskRepository, OutboxRepository outboxRepository) {
+    public InterruptedTaskRecovery(TaskRepository taskRepository, OutboxRepository outboxRepository,
+                                   RuntimeMetrics metrics) {
         this.taskRepository = taskRepository;
         this.outboxRepository = outboxRepository;
+        this.metrics = metrics;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -33,6 +37,7 @@ public class InterruptedTaskRecovery {
         recovered.forEach(taskId -> outboxRepository.appendTaskDispatch(taskId, now));
         List<String> orphanedQueued = outboxRepository.findQueuedTasksWithoutActiveEvent();
         orphanedQueued.forEach(taskId -> outboxRepository.appendTaskDispatch(taskId, now));
+        metrics.tasksRecovered(recovered.size() + orphanedQueued.size());
         if (!recovered.isEmpty() || !orphanedQueued.isEmpty()) {
             log.warn("Recovered interrupted tasks={} orphanedQueuedTasks={}",
                     recovered.size(), orphanedQueued.size());

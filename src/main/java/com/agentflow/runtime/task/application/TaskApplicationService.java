@@ -6,6 +6,7 @@ import com.agentflow.runtime.task.domain.TaskStatus;
 import com.agentflow.runtime.task.port.TaskRepository;
 import com.agentflow.runtime.execution.ModelClient;
 import com.agentflow.runtime.outbox.OutboxRepository;
+import com.agentflow.runtime.observability.RuntimeMetrics;
 import com.agentflow.runtime.prompt.PromptDefinition;
 import com.agentflow.runtime.prompt.PromptRegistry;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,25 +26,32 @@ public class TaskApplicationService {
     private final OutboxRepository outboxRepository;
     private final PromptRegistry promptRegistry;
     private final ModelClient modelClient;
+    private final RuntimeMetrics metrics;
 
     @Autowired
     public TaskApplicationService(TaskRepository taskRepository, OutboxRepository outboxRepository,
-                                  PromptRegistry promptRegistry, ModelClient modelClient) {
-        this(taskRepository, outboxRepository, promptRegistry, modelClient, Clock.systemUTC());
+                                  PromptRegistry promptRegistry, ModelClient modelClient,
+                                  RuntimeMetrics metrics) {
+        this(taskRepository, outboxRepository, promptRegistry, modelClient, metrics, Clock.systemUTC());
     }
 
     TaskApplicationService(TaskRepository taskRepository, OutboxRepository outboxRepository,
-                           PromptRegistry promptRegistry, ModelClient modelClient, Clock clock) {
+                           PromptRegistry promptRegistry, ModelClient modelClient,
+                           RuntimeMetrics metrics, Clock clock) {
         this.taskRepository = taskRepository;
         this.outboxRepository = outboxRepository;
         this.promptRegistry = promptRegistry;
         this.modelClient = modelClient;
+        this.metrics = metrics;
         this.clock = clock;
     }
 
     @Transactional
     public AgentTask create(CreateTaskCommand command) {
-        return taskRepository.findByRequestId(command.requestId()).orElseGet(() -> createNew(command));
+        return taskRepository.findByRequestId(command.requestId()).map(existing -> {
+            metrics.idempotentHit();
+            return existing;
+        }).orElseGet(() -> createNew(command));
     }
 
     public AgentTask get(String taskId) {
@@ -71,6 +79,9 @@ public class TaskApplicationService {
         AgentTask persisted = taskRepository.insert(task);
         if (persisted.taskId().equals(task.taskId())) {
             outboxRepository.appendTaskDispatch(persisted.taskId(), now);
+            metrics.taskAccepted();
+        } else {
+            metrics.idempotentHit();
         }
         return persisted;
     }

@@ -1,0 +1,24 @@
+{
+  "environment": {
+    "host": "Windows + Docker Desktop",
+    "runtime": "single Spring Boot instance",
+    "database": "persistent H2 with synchronous writes",
+    "modelProvider": "mock",
+    "cpuLimit": 1.0,
+    "memoryLimitMiB": 768,
+    "requestsPerRun": 200,
+    "clientConcurrency": 20,
+    "runs": 3
+  },
+  "samples": [
+    {"runId": "6ff16c3b", "completionThroughputPerSecond": 8.49, "endToEndP50Ms": 12023.79, "endToEndP95Ms": 20737.15, "endToEndP99Ms": 21545.45, "totalDurationSeconds": 23.56},
+    {"runId": "7a6f8971", "completionThroughputPerSecond": 8.16, "endToEndP50Ms": 12657.63, "endToEndP95Ms": 21641.78, "endToEndP99Ms": 22250.15, "totalDurationSeconds": 24.51},
+    {"runId": "24055d5b", "completionThroughputPerSecond": 8.24, "endToEndP50Ms": 12648.78, "endToEndP95Ms": 21451.53, "endToEndP99Ms": 22173.38, "totalDurationSeconds": 24.27}
+  ],
+  "median": {
+    "completionThroughputPerSecond": 8.24,
+    "endToEndP50Ms": 12648.78,
+    "endToEndP95Ms": 21451.53
+  },
+  "representativeOutboxSnapshot": {"consumedEvents": 200, "totalDispatchAttempts": 533}
+}
