@@ -5,6 +5,9 @@ metadata:
 spec:
   # MVP uses an in-memory queue and H2, so it must remain single-replica.
   replicas: 1
+  # Avoid two pods opening the same embedded H2 database during an update.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: agentflow-runtime
@@ -12,7 +15,19 @@ spec:
     metadata:
       labels:
         app: agentflow-runtime
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: "/actuator/prometheus"
+        prometheus.io/port: "8080"
     spec:
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: runtime
           image: agentflow-runtime:0.2.0
@@ -25,7 +40,12 @@ spec:
                 name: agentflow-runtime-config
             - secretRef:
                 name: agentflow-runtime-secret
-                optional: true
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            failureThreshold: 30
+            periodSeconds: 2
           resources:
             requests:
               cpu: 200m
@@ -47,6 +67,18 @@ spec:
             periodSeconds: 10
           securityContext:
             allowPrivilegeEscalation: false
-            runAsNonRoot: true
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: agentflow-runtime-data
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

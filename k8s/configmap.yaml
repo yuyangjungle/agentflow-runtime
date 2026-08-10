@@ -3,5 +3,6 @@ kind: ConfigMap
 metadata:
   name: agentflow-runtime-config
 data:
+  SPRING_PROFILES_ACTIVE: "prod"
   AGENTFLOW_MODEL_PROVIDER: "mock"
   DASHSCOPE_MODEL: "qwen-plus"

@@ -6,7 +6,7 @@
 
 核心闭环已经可以本地运行和演示。默认使用 Mock 模型和 Mock 天气工具，因此不依赖 API Key、云账号或外网。真实通义千问适配器已经实现，但未在没有用户密钥的情况下冒险调用。
 
-最新自动化验证结果：40 个测试，0 failures，0 errors，0 skipped。
+最新自动化验证结果：41 个测试，0 failures，0 errors，0 skipped。
 
 ## 一分钟项目介绍
 
@@ -28,8 +28,8 @@ AgentFlow Runtime 是一个面向长任务的最小 Agent 运行与反馈平台�
 | ModelClient 端口 | Mock/千问切换 | 用适配器隔离模型供应商 |
 | DashScope OpenAI-compatible API | 可选真实千问调用 | 已实现、未用真实 Key 联调 |
 | Docker / Compose | 镜像与本地部署材料 | 已实际完成镜像构建、容器启动、健康检查、生产配置和持久化重启验证 |
-| Kubernetes YAML | Deployment、Service、ConfigMap、Secret 示例 | 已补结构测试并实际尝试 kind；受 cgroup v1 与 Docker Hub 代理阻塞，未声称部署成功 |
-| JUnit 5 / Spring Boot Test | 单元与集成测试 | 40 个测试全部通过；覆盖事务回滚、投递失败、租约重投、并发 claim、旧数据补偿、重启恢复、Worker 并发与 Prometheus 指标 |
+| Kubernetes / kind | Deployment、Service、ConfigMap、Secret、PVC 与探针 | 已在 kind Kubernetes 1.34 完成 rollout、鉴权任务、非 root/只读根目录、Pod 自愈和 PVC 数据存续验证；仍是单节点单副本，不声称生产高可用 |
+| JUnit 5 / Spring Boot Test | 单元与集成测试 | 41 个测试全部通过；覆盖事务回滚、投递失败、租约重投、并发 claim、旧数据补偿、重启恢复、Worker 并发、Prometheus 指标与 Kubernetes PVC/安全结构 |
 | Actuator + Micrometer Prometheus | 健康检查与运行指标 | 提供 `/actuator/health`、任务吞吐/耗时、Worker 队列及 Outbox 投递指标 |
 
 ## 和岗位 JD 的映射
