@@ -2,6 +2,7 @@ package com.agentflow.runtime.observability;
 
 import com.agentflow.runtime.execution.TaskQueue;
 import com.agentflow.runtime.execution.WorkerExecutionPool;
+import com.agentflow.runtime.execution.ModelUsage;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -63,6 +64,23 @@ public class RuntimeMetrics {
         registry.counter("agentflow.agent.tool.calls", "tool", toolName, "outcome", "succeeded").increment();
     }
     public void stepBudgetExhausted() { stepBudgetExhaustions.increment(); }
+
+    public void modelCall(String model, String outcome, Duration duration, ModelUsage usage,
+                          String errorCode) {
+        Timer.builder("agentflow.model.calls")
+                .tag("model", model)
+                .tag("outcome", outcome)
+                .publishPercentileHistogram()
+                .register(registry)
+                .record(duration);
+        registry.counter("agentflow.model.tokens", "model", model, "type", "prompt")
+                .increment(usage.promptTokens());
+        registry.counter("agentflow.model.tokens", "model", model, "type", "completion")
+                .increment(usage.completionTokens());
+        if (errorCode != null) {
+            registry.counter("agentflow.model.errors", "model", model, "code", errorCode).increment();
+        }
+    }
 
     public void taskCompleted(String outcome, Duration endToEnd) {
         Timer.builder("agentflow.tasks.completion")

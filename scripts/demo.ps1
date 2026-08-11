@@ -50,6 +50,7 @@ function Show-Run {
     param([string]$Label, [object]$Created)
     $task = Wait-AgentTask $Created.taskId
     $steps = Invoke-RestMethod "$BaseUrl/api/v1/tasks/$($task.taskId)/steps"
+    $modelCalls = Invoke-RestMethod "$BaseUrl/api/v1/tasks/$($task.taskId)/model-calls"
     $evaluation = Invoke-RestMethod "$BaseUrl/api/v1/tasks/$($task.taskId)/evaluation"
     [pscustomobject]@{
         Demo = $Label
@@ -58,6 +59,8 @@ function Show-Run {
         Prompt = $task.promptVersion
         Retries = $task.retryCount
         Tools = (@($steps) | ForEach-Object { "$($_.toolName)($($_.status))" }) -join " -> "
+        ModelCalls = @($modelCalls).Count
+        ModelTokens = (@($modelCalls) | Measure-Object -Property totalTokens -Sum).Sum
         EvaluationPassed = $evaluation.passed
         FailureReasons = $evaluation.failureReasons -join ","
     }

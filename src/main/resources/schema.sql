@@ -56,6 +56,24 @@ CREATE TABLE IF NOT EXISTS task_step (
 
 CREATE INDEX IF NOT EXISTS idx_task_step_task ON task_step(task_id, sequence_number);
 
+CREATE TABLE IF NOT EXISTS model_call_audit (
+    call_id VARCHAR(64) PRIMARY KEY,
+    task_id VARCHAR(64) NOT NULL,
+    model_name VARCHAR(128) NOT NULL,
+    outcome VARCHAR(32) NOT NULL,
+    decision_type VARCHAR(32),
+    prompt_tokens INTEGER NOT NULL,
+    completion_tokens INTEGER NOT NULL,
+    total_tokens INTEGER NOT NULL,
+    duration_ms BIGINT NOT NULL,
+    error_code VARCHAR(128),
+    retryable BOOLEAN NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    CONSTRAINT fk_model_call_task FOREIGN KEY (task_id) REFERENCES agent_task(task_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_model_call_task ON model_call_audit(task_id, created_at);
+
 CREATE TABLE IF NOT EXISTS evaluation_result (
     evaluation_id VARCHAR(64) PRIMARY KEY,
     task_id VARCHAR(64) NOT NULL UNIQUE,

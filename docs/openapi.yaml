@@ -73,6 +73,24 @@ paths:
                   $ref: '#/components/schemas/TaskStep'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/tasks/{taskId}/model-calls:
+    get:
+      tags: [Tasks]
+      summary: Get model-call audit, latency, usage and classified failures
+      operationId: getTaskModelCalls
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '200':
+          description: Ordered model calls for the task
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ModelCallAudit'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/tasks/{taskId}/evaluation:
     get:
       tags: [Evaluation]
@@ -220,6 +238,20 @@ components:
         status: {type: string}
         durationMs: {type: integer, format: int64}
         retryCount: {type: integer}
+        createdAt: {type: string, format: date-time}
+    ModelCallAudit:
+      type: object
+      properties:
+        callId: {type: string}
+        modelName: {type: string}
+        outcome: {type: string, enum: [SUCCEEDED, FAILED]}
+        decisionType: {type: string, enum: [TOOL, FINAL], nullable: true}
+        promptTokens: {type: integer, minimum: 0}
+        completionTokens: {type: integer, minimum: 0}
+        totalTokens: {type: integer, minimum: 0}
+        durationMs: {type: integer, format: int64, minimum: 0}
+        errorCode: {type: string, nullable: true}
+        retryable: {type: boolean}
         createdAt: {type: string, format: date-time}
     EvaluationResult:
       type: object

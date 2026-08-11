@@ -35,13 +35,14 @@ class DashScopeModelClientContractTest {
         })) {
             DashScopeModelClient client = client(server.baseUrl(), "test-key");
 
-            AgentDecision tool = client.decide("查询杭州天气", List.of(),
+            ModelCallResult toolCall = client.decideWithUsage("查询杭州天气", List.of(),
                     "travel-agent:1.1.0", Duration.ofSeconds(2));
             AgentDecision answer = client.decide("查询杭州天气",
                     List.of(new ToolObservation("weather", "杭州", "小雨")),
                     "travel-agent:1.1.0", Duration.ofSeconds(2));
 
-            assertThat(tool).isEqualTo(AgentDecision.tool("weather", "杭州"));
+            assertThat(toolCall.decision()).isEqualTo(AgentDecision.tool("weather", "杭州"));
+            assertThat(toolCall.usage()).isEqualTo(ModelUsage.unknown());
             assertThat(answer).isEqualTo(AgentDecision.finalAnswer("杭州明天有雨"));
             assertThat(server.authorizations).containsExactly("Bearer test-key", "Bearer test-key");
             assertThat(server.paths).containsOnly("/compatible-mode/v1/chat/completions");
@@ -51,7 +52,8 @@ class DashScopeModelClientContractTest {
             assertThat(firstBody.path("temperature").asDouble()).isEqualTo(0.1);
             assertThat(firstBody.path("response_format").path("type").asText()).isEqualTo("json_object");
             assertThat(firstBody.path("messages").get(0).path("content").asText())
-                    .contains("必须输出 JSON").contains("weather").contains("calculator");
+                    .contains("必须输出 JSON").contains("weather").contains("calculator")
+                    .contains("不可信数据");
             assertThat(server.bodies.get(1)).contains("小雨");
         }
     }
@@ -64,8 +66,8 @@ class DashScopeModelClientContractTest {
 
             assertThatThrownBy(() -> client.decide("test", List.of(),
                     "travel-agent:1.1.0", Duration.ofSeconds(2)))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("invalid decision JSON");
+                    .isInstanceOf(ModelClientException.class)
+                    .extracting("code").isEqualTo("MODEL_INVALID_RESPONSE");
         }
 
         try (StubServer server = new StubServer(exchange -> respond(exchange, 200,
@@ -74,8 +76,8 @@ class DashScopeModelClientContractTest {
 
             assertThatThrownBy(() -> client.decide("test", List.of(),
                     "travel-agent:1.1.0", Duration.ofSeconds(2)))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("unsupported tool");
+                    .isInstanceOf(ModelClientException.class)
+                    .extracting("code").isEqualTo("MODEL_UNSUPPORTED_TOOL");
         }
 
         assertThatThrownBy(() -> client("http://localhost:1", " "))
@@ -97,7 +99,47 @@ class DashScopeModelClientContractTest {
 
             assertThatThrownBy(() -> client.decide("test", List.of(),
                     "travel-agent:1.1.0", Duration.ofMillis(50)))
-                    .isInstanceOf(RuntimeException.class);
+                    .isInstanceOf(ModelClientException.class)
+                    .satisfies(error -> {
+                        ModelClientException exception = (ModelClientException) error;
+                        assertThat(exception.code()).isEqualTo("MODEL_TIMEOUT");
+                        assertThat(exception.retryable()).isTrue();
+                    });
+        }
+    }
+
+    @Test
+    void capturesUsageAndClassifiesRetryableAndPermanentHttpFailures() throws Exception {
+        try (StubServer server = new StubServer(exchange -> respond(exchange, 200,
+                chatResponseWithUsage("{\"type\":\"final\",\"answer\":\"ok\"}", 12, 4)))) {
+            ModelCallResult result = client(server.baseUrl(), "test-key").decideWithUsage(
+                    "test", List.of(), "travel-agent:1.1.0", Duration.ofSeconds(2));
+            assertThat(result.usage()).isEqualTo(new ModelUsage(12, 4, 16));
+        }
+
+        try (StubServer server = new StubServer(exchange ->
+                respond(exchange, 429, "rate limited".getBytes(StandardCharsets.UTF_8)))) {
+            assertThatThrownBy(() -> client(server.baseUrl(), "test-key").decide(
+                    "test", List.of(), "travel-agent:1.1.0", Duration.ofSeconds(2)))
+                    .isInstanceOf(ModelClientException.class)
+                    .satisfies(error -> {
+                        ModelClientException exception = (ModelClientException) error;
+                        assertThat(exception.code()).isEqualTo("MODEL_RATE_LIMITED");
+                        assertThat(exception.retryable()).isTrue();
+                        assertThat(exception.httpStatus()).isEqualTo(429);
+                    });
+        }
+
+        try (StubServer server = new StubServer(exchange ->
+                respond(exchange, 400, "bad request".getBytes(StandardCharsets.UTF_8)))) {
+            assertThatThrownBy(() -> client(server.baseUrl(), "test-key").decide(
+                    "test", List.of(), "travel-agent:1.1.0", Duration.ofSeconds(2)))
+                    .isInstanceOf(ModelClientException.class)
+                    .satisfies(error -> {
+                        ModelClientException exception = (ModelClientException) error;
+                        assertThat(exception.code()).isEqualTo("MODEL_REQUEST_REJECTED");
+                        assertThat(exception.retryable()).isFalse();
+                    });
         }
     }
 
@@ -108,6 +150,15 @@ class DashScopeModelClientContractTest {
     private byte[] chatResponse(String content) throws IOException {
         return objectMapper.writeValueAsBytes(Map.of(
                 "choices", List.of(Map.of("message", Map.of("role", "assistant", "content", content)))));
+    }
+
+    private byte[] chatResponseWithUsage(String content, int promptTokens,
+                                         int completionTokens) throws IOException {
+        return objectMapper.writeValueAsBytes(Map.of(
+                "choices", List.of(Map.of("message", Map.of("role", "assistant", "content", content))),
+                "usage", Map.of("prompt_tokens", promptTokens,
+                        "completion_tokens", completionTokens,
+                        "total_tokens", promptTokens + completionTokens)));
     }
 
     private static void respond(HttpExchange exchange, int status, byte[] body) throws IOException {

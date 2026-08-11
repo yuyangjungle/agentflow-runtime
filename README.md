@@ -39,6 +39,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1
 8. 确定性规则评测与 Bad Case 记录。
 9. Mock 模型保证离线稳定演示。
 10. 单元测试、集成测试和三段演示脚本。
+11. 模型 429/5xx/超时错误分类、任务级有限重试、调用审计和 token/延迟指标。
+12. 将工具观察视为不可信输入，阻断基础指令覆盖与疑似凭证泄漏。
 
 ## 暂不进入 MVP
 
@@ -109,7 +111,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1
 - 未知 Worker 异常会持久化失败轨迹并进入 `FAILED`，不会永久卡在中间状态。
 - `/api/v1/runtime/outbox` 可查询积压、投递中、已消费、失败和投递次数。
 - 启动恢复会补齐 v0.1 历史数据中没有活动 Outbox 的 `QUEUED` 任务。
-- Docker Compose 已完成容器构建、首页、健康检查和完整 Demo 回归；共 48 项自动化测试。
+- 模型调用审计可通过 `/api/v1/tasks/{taskId}/model-calls` 查询决策类型、延迟、token、错误码和可重试语义。
+- Prometheus 暴露模型调用耗时、token 与分类错误指标；Mock 模型的 token 为 0，不伪造用量。
+- 千问 429/408/425/5xx 与传输/超时错误可重试，其他 4xx 和非法决策按永久错误终止。
+- 工具观察在进入下一轮模型上下文前执行长度与指令覆盖检查，最终答案执行疑似凭证泄漏检查。
+- Docker Compose 已完成容器构建、首页、健康检查和完整 Demo 回归；共 52 项自动化测试。
 - kind Kubernetes 1.34 已完成真实 rollout、PVC、探针、Token、非 root/只读根目录、任务执行与 Pod 自愈验证。
 - GitHub Actions 在 Java 17 上执行测试、打包和容器构建。
 
@@ -120,6 +126,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1
 可靠投递原理、崩溃窗口矩阵与面试讲法见 [`docs/RELIABLE_DISPATCH.md`](docs/RELIABLE_DISPATCH.md)。
 Kubernetes 一键验证、资源取舍与故障排查见 [`docs/KUBERNETES_RUNBOOK.md`](docs/KUBERNETES_RUNBOOK.md)。
 有界 Agent loop、千问 JSON 决策协议与验证边界见 [`docs/AGENT_LOOP_AND_QWEN.md`](docs/AGENT_LOOP_AND_QWEN.md)。
+模型错误分类、用量审计与内容安全边界见 [`docs/MODEL_GOVERNANCE.md`](docs/MODEL_GOVERNANCE.md)。
 完整面试作战包（项目介绍、演示、追问题库、Coding 速补与模拟面试）见 [`docs/interview/README.md`](docs/interview/README.md)。
 
 通义千问适配器已提供，但默认不启用。将 `AGENTFLOW_MODEL_PROVIDER` 设为 `qwen` 并配置 `DASHSCOPE_API_KEY` 后才会访问百炼 OpenAI 兼容接口；默认北京地址可由 `DASHSCOPE_BASE_URL` 覆盖。Mock 与真实模型共享同一 `ModelClient` 决策边界。当前已完成本地 HTTP 契约验证；因工作区没有 Key，未声称真实千问调用成功。

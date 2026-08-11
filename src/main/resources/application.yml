@@ -41,6 +41,8 @@ agentflow:
     name: ${DASHSCOPE_MODEL:qwen-plus}
     base-url: ${DASHSCOPE_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
     api-key: ${DASHSCOPE_API_KEY:}
+    retry-base-delay-ms: 250
+    retry-max-delay-ms: 5000
   worker:
     poll-delay-ms: 10
     initial-delay-ms: 0

@@ -18,4 +18,9 @@ public interface ModelClient {
         return AgentDecision.finalAnswer(generateAnswer(goal, latest.toolName(), latest.output(),
                 promptVersion, timeout));
     }
+
+    default ModelCallResult decideWithUsage(String goal, List<ToolObservation> observations,
+                                            String promptVersion, Duration timeout) {
+        return ModelCallResult.withoutUsage(decide(goal, observations, promptVersion, timeout));
+    }
 }

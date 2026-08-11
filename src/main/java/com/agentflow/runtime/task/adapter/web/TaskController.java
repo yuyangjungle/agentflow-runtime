@@ -4,6 +4,7 @@ import com.agentflow.runtime.task.application.CreateTaskCommand;
 import com.agentflow.runtime.task.application.TaskApplicationService;
 import com.agentflow.runtime.task.domain.FailureMode;
 import com.agentflow.runtime.task.port.TaskStepRepository;
+import com.agentflow.runtime.execution.ModelCallAuditRepository;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,10 +25,13 @@ public class TaskController {
 
     private final TaskApplicationService taskService;
     private final TaskStepRepository stepRepository;
+    private final ModelCallAuditRepository modelCallAuditRepository;
 
-    public TaskController(TaskApplicationService taskService, TaskStepRepository stepRepository) {
+    public TaskController(TaskApplicationService taskService, TaskStepRepository stepRepository,
+                          ModelCallAuditRepository modelCallAuditRepository) {
         this.taskService = taskService;
         this.stepRepository = stepRepository;
+        this.modelCallAuditRepository = modelCallAuditRepository;
     }
 
     @PostMapping
@@ -54,6 +58,16 @@ public class TaskController {
         return Mono.fromCallable(() -> {
                     taskService.get(taskId);
                     return stepRepository.findByTaskId(taskId).stream().map(TaskStepResponse::from).toList();
+                })
+                .subscribeOn(Schedulers.boundedElastic());
+    }
+
+    @GetMapping("/{taskId}/model-calls")
+    public Mono<List<ModelCallAuditResponse>> modelCalls(@PathVariable String taskId) {
+        return Mono.fromCallable(() -> {
+                    taskService.get(taskId);
+                    return modelCallAuditRepository.findByTaskId(taskId).stream()
+                            .map(ModelCallAuditResponse::from).toList();
                 })
                 .subscribeOn(Schedulers.boundedElastic());
     }

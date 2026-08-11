@@ -85,11 +85,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\qwen-smoke.ps1 -Re
 
 The script starts an isolated local application on port 18086, submits the compound task, prints the model name/status/steps/result, and stops the process. It never prints the key.
 
+## Model governance now implemented
+
+- classify HTTP 429/408/425/5xx, transport failures and timeouts into bounded retry semantics;
+- persist per-decision outcome, latency, token usage and error classification;
+- publish model latency/token/error Prometheus metrics;
+- treat tool observations as untrusted and apply deterministic input/output policy checks.
+
+See [`MODEL_GOVERNANCE.md`](MODEL_GOVERNANCE.md) for the exact failure matrix and boundaries.
+
 ## Remaining production work
 
-- classify HTTP 429/5xx and transport failures into retryable model error codes;
-- add token/cost/latency accounting per model decision;
-- protect against prompt injection from untrusted tool output and apply output policy checks;
 - persist full structured decision metadata if audit requirements demand it, while avoiding private reasoning storage;
 - use an external model gateway for quotas, routing, fallback and credential rotation;
 - add resumable ownership leases for multi-instance execution;
