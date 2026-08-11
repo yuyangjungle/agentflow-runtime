@@ -10,6 +10,9 @@ import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 
+import static com.agentflow.runtime.persistence.JdbcTime.instant;
+import static com.agentflow.runtime.persistence.JdbcTime.timestamp;
+
 @Repository
 public class JdbcOutboxRepository implements OutboxRepository {
 
@@ -30,8 +33,9 @@ public class JdbcOutboxRepository implements OutboxRepository {
                     last_error, created_at, dispatched_at, consumed_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, event.eventId(), event.taskId(), event.eventType(), event.status().name(),
-                event.attemptCount(), event.nextAttemptAt(), event.lastError(), event.createdAt(),
-                event.dispatchedAt(), event.consumedAt());
+                event.attemptCount(), timestamp(event.nextAttemptAt()), event.lastError(),
+                timestamp(event.createdAt()), timestamp(event.dispatchedAt()),
+                timestamp(event.consumedAt()));
         return event;
     }
 
@@ -44,7 +48,8 @@ public class JdbcOutboxRepository implements OutboxRepository {
                  WHERE status IN (?, ?) AND next_attempt_at <= ?
                  ORDER BY next_attempt_at, created_at
                  LIMIT ?
-                """, this::mapEvent, OutboxStatus.PENDING.name(), OutboxStatus.DISPATCHED.name(), now, limit);
+                """, this::mapEvent, OutboxStatus.PENDING.name(), OutboxStatus.DISPATCHED.name(),
+                timestamp(now), limit);
     }
 
     @Override
@@ -54,7 +59,7 @@ public class JdbcOutboxRepository implements OutboxRepository {
                    SET status = ?, attempt_count = attempt_count + 1, next_attempt_at = ?,
                        last_error = NULL, dispatched_at = ?
                  WHERE event_id = ? AND status <> ?
-                """, OutboxStatus.DISPATCHED.name(), redeliverAt, dispatchedAt, eventId,
+                """, OutboxStatus.DISPATCHED.name(), timestamp(redeliverAt), timestamp(dispatchedAt), eventId,
                 OutboxStatus.CONSUMED.name());
     }
 
@@ -64,7 +69,7 @@ public class JdbcOutboxRepository implements OutboxRepository {
                 UPDATE task_outbox
                    SET status = ?, attempt_count = attempt_count + 1, next_attempt_at = ?, last_error = ?
                  WHERE event_id = ? AND status <> ?
-                """, OutboxStatus.PENDING.name(), retryAt, summarize(error), eventId,
+                """, OutboxStatus.PENDING.name(), timestamp(retryAt), summarize(error), eventId,
                 OutboxStatus.CONSUMED.name());
     }
 
@@ -74,7 +79,7 @@ public class JdbcOutboxRepository implements OutboxRepository {
                 UPDATE task_outbox
                    SET status = ?, consumed_at = ?, next_attempt_at = ?
                  WHERE task_id = ? AND status <> ?
-                """, OutboxStatus.CONSUMED.name(), consumedAt, consumedAt, taskId,
+                """, OutboxStatus.CONSUMED.name(), timestamp(consumedAt), timestamp(consumedAt), taskId,
                 OutboxStatus.CONSUMED.name());
     }
 
@@ -102,7 +107,7 @@ public class JdbcOutboxRepository implements OutboxRepository {
                     MIN(CASE WHEN status <> 'CONSUMED' THEN created_at END) AS oldest_outstanding_at
                   FROM task_outbox
                 """, (rs, rowNumber) -> {
-            Instant oldest = rs.getObject("oldest_outstanding_at", Instant.class);
+            Instant oldest = instant(rs, "oldest_outstanding_at");
             long ageMs = oldest == null ? 0 : Math.max(0, Duration.between(oldest, observedAt).toMillis());
             return new OutboxSnapshot(rs.getLong("pending_events"), rs.getLong("dispatched_events"),
                     rs.getLong("consumed_events"), rs.getLong("failed_events"),
@@ -113,9 +118,9 @@ public class JdbcOutboxRepository implements OutboxRepository {
     private OutboxEvent mapEvent(ResultSet rs, int rowNumber) throws SQLException {
         return new OutboxEvent(rs.getString("event_id"), rs.getString("task_id"),
                 rs.getString("event_type"), OutboxStatus.valueOf(rs.getString("status")),
-                rs.getInt("attempt_count"), rs.getObject("next_attempt_at", Instant.class),
-                rs.getString("last_error"), rs.getObject("created_at", Instant.class),
-                rs.getObject("dispatched_at", Instant.class), rs.getObject("consumed_at", Instant.class));
+                rs.getInt("attempt_count"), instant(rs, "next_attempt_at"),
+                rs.getString("last_error"), instant(rs, "created_at"),
+                instant(rs, "dispatched_at"), instant(rs, "consumed_at"));
     }
 
     private String summarize(String error) {

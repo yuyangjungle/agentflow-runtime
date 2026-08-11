@@ -2,7 +2,7 @@
 
 ## 30 秒版本
 
-> 我做了一个 Java/Spring Boot 的 Agent 长任务运行时。它不是聊天 UI，而是解决任务如何可靠接纳、异步执行、失败恢复和评测。v0.2 用 Transactional Outbox 把任务与调度事件同事务落库，Relay 至少一次投递，Worker 用条件更新原子抢占；运行层支持有界的模型决策—工具—观察循环，并记录模型错误、延迟和 token。我还用 Docker 强杀和 kind Pod 替换验证恢复。项目有 52 项自动化测试，并明确保留了单实例、H2 和外部副作用幂等等生产化边界。
+> 我做了一个 Java/Spring Boot 的 Agent 长任务运行时。它不是聊天 UI，而是解决任务如何可靠接纳、异步执行、失败恢复和评测。v0.2 用 Transactional Outbox 把任务与调度事件同事务落库，Relay 至少一次投递，Worker 用条件更新原子抢占；运行层支持有界的模型决策—工具—观察循环，并记录模型错误、延迟和 token。我还用 Docker 强杀、PostgreSQL 应用重建和 kind Pod 替换验证恢复。项目有 53 项自动化测试，并明确保留了单 Worker、本地队列和外部副作用幂等等生产化边界。
 
 ## 2 分钟版本
 
@@ -25,18 +25,18 @@
 3. 核心 bug：数据库提交与内存入队不是原子操作。
 4. v0.2：同事务 Outbox、Relay 租约重投、原子 claim、同事务 ack。
 5. 故障矩阵：提交前、入队前、入队后、claim 前、claim 后分别如何恢复。
-6. 验证：52 tests、复合目标/步骤预算、模型错误治理、千问 HTTP 契约、Docker `SIGKILL`、kind/PVC/Pod 自愈、GitHub Actions。
+6. 验证：53 tests、PostgreSQL 17、复合目标/步骤预算、模型错误治理、千问 HTTP 契约、Docker `SIGKILL`、kind/PVC/Pod 自愈、GitHub Actions。
 7. 边界：单实例、H2、没有 RocketMQ/Nacos/ACK 实接；无千问 Key，未做真实模型调用；无反思/多智能体。
 8. 演进：共享数据库与 MQ、分布式 lease、下游幂等、指标与 SLO。
 9. 性能：先用基线定位串行消费与租约放大，再用有界并发优化；三轮同条件复测并说明测量边界。
 
 ## 简历 bullet（推荐版本）
 
-> **AgentFlow Runtime｜Java 17 / Spring Boot / JDBC / Docker / Kubernetes** 设计并实现面向 Agent 长任务的异步运行时，支持有界模型决策—工具—观察循环、requestId 幂等接纳、显式状态机、deadline、有限重试、step trace、模型调用审计与规则评测；以 Transactional Outbox、确认租约和原子 claim 实现至少一次投递与幂等消费入口；通过 52 项测试、Docker `SIGKILL`、kind Pod 自愈/PVC 存续及千问 HTTP 契约测试验证。
+> **AgentFlow Runtime｜Java 17 / Spring Boot / PostgreSQL / Docker / Kubernetes** 设计并实现面向 Agent 长任务的异步运行时，支持有界模型决策—工具—观察循环、requestId 幂等接纳、显式状态机、deadline、有限重试、step trace、模型调用审计与规则评测；以 Transactional Outbox、确认租约和原子 claim 实现至少一次投递与幂等消费入口；通过 53 项测试、PostgreSQL 应用重建、Docker `SIGKILL`、kind Pod 自愈/PVC 存续及千问 HTTP 契约测试验证。
 
 ## 更短的一行版本
 
-> 实现有界多工具 Agent 长任务运行时，以 Transactional Outbox、租约重投和原子 claim 提升可靠性，补充模型错误分类、token/延迟审计，并通过 Docker/kind 故障实验、千问契约与 52 项测试验证。
+> 实现有界多工具 Agent 长任务运行时，以 Transactional Outbox、租约重投和原子 claim 提升可靠性，补充 PostgreSQL 共享存储、模型错误分类和 token/延迟审计，并通过 Docker/kind 故障实验、千问契约与 53 项测试验证。
 
 ## “项目是不是 AI 写的”回答
 

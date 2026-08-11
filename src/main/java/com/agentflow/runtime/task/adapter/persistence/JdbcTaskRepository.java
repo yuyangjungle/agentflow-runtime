@@ -13,6 +13,9 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.List;
 
+import static com.agentflow.runtime.persistence.JdbcTime.instant;
+import static com.agentflow.runtime.persistence.JdbcTime.timestamp;
+
 @Repository
 public class JdbcTaskRepository implements TaskRepository {
 
@@ -42,7 +45,8 @@ public class JdbcTaskRepository implements TaskRepository {
                 task.taskId(), task.requestId(), task.userId(), task.goal(), task.status().name(),
                 task.currentStep(), task.maxSteps(), task.retryCount(), task.maxRetries(),
                 task.timeoutSeconds(), task.failureMode().name(), task.result(), task.errorCode(),
-                task.promptVersion(), task.modelName(), task.createdAt(), task.updatedAt());
+                task.promptVersion(), task.modelName(), timestamp(task.createdAt()),
+                timestamp(task.updatedAt()));
         if (rows == 1) {
             return task;
         }
@@ -60,7 +64,8 @@ public class JdbcTaskRepository implements TaskRepository {
                  WHERE task_id = ?
                 """,
                 task.status().name(), task.currentStep(), task.retryCount(), task.result(),
-                task.errorCode(), task.promptVersion(), task.modelName(), task.updatedAt(), task.taskId());
+                task.errorCode(), task.promptVersion(), task.modelName(), timestamp(task.updatedAt()),
+                task.taskId());
         if (rows != 1) {
             throw new IllegalStateException("Expected to update one task, updated=" + rows);
         }
@@ -73,7 +78,7 @@ public class JdbcTaskRepository implements TaskRepository {
                 UPDATE agent_task
                    SET status = ?, updated_at = ?
                  WHERE task_id = ? AND status = ?
-                """, TaskStatus.RUNNING.name(), claimedAt, taskId, TaskStatus.QUEUED.name());
+                """, TaskStatus.RUNNING.name(), timestamp(claimedAt), taskId, TaskStatus.QUEUED.name());
         return rows == 1 ? findById(taskId) : Optional.empty();
     }
 
@@ -87,7 +92,7 @@ public class JdbcTaskRepository implements TaskRepository {
         return candidates.stream().filter(taskId -> jdbcTemplate.update("""
                 UPDATE agent_task SET status = ?, updated_at = ?
                  WHERE task_id = ? AND status IN (?, ?, ?, ?)
-                """, TaskStatus.QUEUED.name(), recoveredAt, taskId, TaskStatus.RUNNING.name(),
+                """, TaskStatus.QUEUED.name(), timestamp(recoveredAt), taskId, TaskStatus.RUNNING.name(),
                 TaskStatus.WAITING_MODEL.name(), TaskStatus.WAITING_TOOL.name(),
                 TaskStatus.RETRYING.name()) == 1).toList();
     }
@@ -116,8 +121,8 @@ public class JdbcTaskRepository implements TaskRepository {
                 FailureMode.valueOf(rs.getString("failure_mode")),
                 rs.getString("prompt_version"),
                 rs.getString("model_name"),
-                rs.getObject("created_at", Instant.class),
-                rs.getObject("updated_at", Instant.class),
+                instant(rs, "created_at"),
+                instant(rs, "updated_at"),
                 TaskStatus.valueOf(rs.getString("status")),
                 rs.getInt("current_step"),
                 rs.getInt("retry_count"),

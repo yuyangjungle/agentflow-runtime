@@ -3,10 +3,12 @@ package com.agentflow.runtime.evaluation;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
-import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+
+import static com.agentflow.runtime.persistence.JdbcTime.instant;
+import static com.agentflow.runtime.persistence.JdbcTime.timestamp;
 
 @Repository
 public class JdbcEvaluationRepository implements EvaluationRepository {
@@ -26,7 +28,8 @@ public class JdbcEvaluationRepository implements EvaluationRepository {
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, result.evaluationId(), result.taskId(), result.passed(), result.resultNotEmpty(),
                 result.requiredToolUsed(), result.containsEvidence(), result.containsAdvice(),
-                result.withinStepBudget(), String.join("|", result.failureReasons()), result.createdAt());
+                result.withinStepBudget(), String.join("|", result.failureReasons()),
+                timestamp(result.createdAt()));
         return result;
     }
 
@@ -41,7 +44,7 @@ public class JdbcEvaluationRepository implements EvaluationRepository {
                 rs.getBoolean("result_not_empty"), rs.getBoolean("required_tool_used"),
                 rs.getBoolean("contains_evidence"), rs.getBoolean("contains_advice"),
                 rs.getBoolean("within_step_budget"), split(rs.getString("failure_reasons")),
-                rs.getObject("created_at", Instant.class)), taskId).stream().findFirst();
+                instant(rs, "created_at")), taskId).stream().findFirst();
     }
 
     private List<String> split(String value) {

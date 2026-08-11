@@ -8,6 +8,9 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 
+import static com.agentflow.runtime.persistence.JdbcTime.instant;
+import static com.agentflow.runtime.persistence.JdbcTime.timestamp;
+
 @Repository
 public class JdbcTaskStepRepository implements TaskStepRepository {
 
@@ -27,7 +30,7 @@ public class JdbcTaskStepRepository implements TaskStepRepository {
                 """,
                 step.stepId(), step.taskId(), step.sequence(), step.actionType().name(), step.toolName(),
                 step.inputSummary(), step.outputSummary(), step.status(), step.durationMs(),
-                step.retryCount(), step.createdAt());
+                step.retryCount(), timestamp(step.createdAt()));
         return step;
     }
 
@@ -44,6 +47,6 @@ public class JdbcTaskStepRepository implements TaskStepRepository {
                 TaskActionType.valueOf(rs.getString("action_type")), rs.getString("tool_name"),
                 rs.getString("input_summary"), rs.getString("output_summary"), rs.getString("status"),
                 rs.getLong("duration_ms"), rs.getInt("retry_count"),
-                rs.getObject("created_at", java.time.Instant.class)), taskId);
+                instant(rs, "created_at")), taskId);
     }
 }

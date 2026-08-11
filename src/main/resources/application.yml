@@ -3,9 +3,9 @@ spring:
     name: agentflow-runtime
   datasource:
     url: "${AGENTFLOW_DATASOURCE_URL:jdbc:h2:mem:agentflow-${random.uuid};MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE}"
-    driver-class-name: org.h2.Driver
-    username: sa
-    password:
+    driver-class-name: ${AGENTFLOW_DATASOURCE_DRIVER:org.h2.Driver}
+    username: ${AGENTFLOW_DATASOURCE_USERNAME:sa}
+    password: ${AGENTFLOW_DATASOURCE_PASSWORD:}
   sql:
     init:
       mode: always

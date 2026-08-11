@@ -74,22 +74,38 @@ Before exposing the service to the internet:
 5. Keep the default model provider as `mock` unless model cost and abuse controls are ready.
 6. Treat the file-backed H2 database as demo persistence, not a production database.
 
+## PostgreSQL profile
+
+For a shared durable database while retaining one Worker replica:
+
+```powershell
+$env:AGENTFLOW_WRITE_TOKEN = "replace-with-a-secret"
+$env:AGENTFLOW_POSTGRES_PASSWORD = "replace-with-a-database-password"
+docker compose -f compose.postgres.yaml up -d --build
+```
+
+The runtime is exposed on port `8081` by default so it can coexist with the H2 demo on `8080`.
+Run `scripts/postgres-smoke.ps1` to verify a compound task remains queryable after only the
+application container is recreated. See [POSTGRES_VALIDATION.md](POSTGRES_VALIDATION.md).
+
 ## Kubernetes MVP
 
 The files in `k8s/` demonstrate a single-replica deployment with resource limits and health probes.
 
-The manifests have been authored and inspected, but a real Kubernetes cluster was not available during local verification. Do not describe them as deployed until `kubectl apply` and runtime probes have been verified against a cluster.
+The single-replica manifests were verified on kind Kubernetes 1.34, including probes, required
+Secret, non-root/read-only security, PVC persistence, task execution and Pod replacement. The exact
+evidence and cgroup compatibility finding are recorded in [KIND_VALIDATION.md](KIND_VALIDATION.md).
 
-The attempted kind validation, including the cgroup v1 compatibility finding and Docker Hub proxy blocker, is recorded in [KIND_VALIDATION.md](KIND_VALIDATION.md).
-
-Important limitation: the current queue and H2 database are process-local. Running multiple replicas would create isolated queues and databases, so the manifest deliberately uses one replica.
+Important limitation: the Kubernetes manifest still uses H2 and the queue remains process-local.
+The PostgreSQL Compose profile proves shared persistence, but neither profile is yet safe for
+multiple Worker replicas, so the manifest deliberately uses one replica.
 
 ## Production evolution
 
 Before horizontal scaling:
 
 1. Replace `LocalTaskQueue` with RocketMQ.
-2. Replace H2 with MySQL/PostgreSQL and add optimistic locking.
+2. Promote the verified PostgreSQL adapter to managed PostgreSQL and add migrations/locking.
 3. Replace `LocalPromptRegistry` with Nacos Prompt Registry.
 4. Route model traffic through Higress/MSE AI Gateway.
 5. Export OpenTelemetry traces and business metrics.

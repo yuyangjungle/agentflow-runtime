@@ -6,7 +6,7 @@
 
 核心闭环已经可以本地运行和演示。默认使用 Mock 模型和 Mock 天气工具，因此不依赖 API Key、云账号或外网。真实通义千问适配器已经实现，但未在没有用户密钥的情况下冒险调用。
 
-最新自动化验证结果：52 个测试，0 failures，0 errors，0 skipped。
+最新自动化验证结果：53 个测试，0 failures，0 errors，0 skipped。
 
 ## 一分钟项目介绍
 
@@ -30,7 +30,7 @@ AgentFlow Runtime 是一个面向长任务的最小 Agent 运行与反馈平台�
 | DashScope OpenAI-compatible API | 可选真实千问调用 | JSON 决策、Bearer、超时和非法响应已做本地契约测试；无 Key，未声称真实调用成功 |
 | Docker / Compose | 镜像与本地部署材料 | 已实际完成镜像构建、容器启动、健康检查、生产配置和持久化重启验证 |
 | Kubernetes / kind | Deployment、Service、ConfigMap、Secret、PVC 与探针 | 已在 kind Kubernetes 1.34 完成 rollout、鉴权任务、非 root/只读根目录、Pod 自愈和 PVC 数据存续验证；仍是单节点单副本，不声称生产高可用 |
-| JUnit 5 / Spring Boot Test | 单元与集成测试 | 52 个测试全部通过；覆盖事务回滚、投递失败、租约重投、并发 claim、旧数据补偿、重启恢复、Worker 并发、Agent loop、模型治理、千问契约、Prometheus 与 Kubernetes |
+| JUnit 5 / Spring Boot Test | 单元与集成测试 | 53 个测试全部通过；覆盖事务回滚、投递失败、租约重投、并发 claim、旧数据补偿、重启恢复、Worker 并发、Agent loop、模型治理、PostgreSQL、千问契约、Prometheus 与 Kubernetes |
 | Actuator + Micrometer Prometheus | 健康检查与运行指标 | 提供 `/actuator/health`、任务吞吐/耗时、Worker 队列及 Outbox 投递指标 |
 
 ## 和岗位 JD 的映射
@@ -93,9 +93,9 @@ $env:DASHSCOPE_MODEL = "qwen-plus"
 
 ## 当前限制与生产化路线
 
-当前只能安全运行单副本，因为 H2 和队列都是进程本地状态。生产化优先顺序：
+当前仍只能安全运行单 Worker 副本；PostgreSQL 已提供共享数据，但队列与恢复归属仍是进程本地状态。生产化优先顺序：
 
-1. H2 换 MySQL/PostgreSQL。
+1. ~~H2 换 PostgreSQL。~~ 已在 PostgreSQL 17/Testcontainers/Compose 验证，生产还需迁移工具。
 2. Relay 下游从本地队列换 RocketMQ/Kafka（Outbox 保留）。
 3. 引入 owner 租约、心跳、超时扫描和死信队列，支持多副本 Worker 恢复。
 5. Nacos 管理配置和服务发现，Higress/MSE 承担网关鉴权、限流和模型路由。

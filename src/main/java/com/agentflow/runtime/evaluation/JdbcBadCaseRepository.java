@@ -3,8 +3,10 @@ package com.agentflow.runtime.evaluation;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
-import java.time.Instant;
 import java.util.List;
+
+import static com.agentflow.runtime.persistence.JdbcTime.instant;
+import static com.agentflow.runtime.persistence.JdbcTime.timestamp;
 
 @Repository
 public class JdbcBadCaseRepository implements BadCaseRepository {
@@ -23,7 +25,8 @@ public class JdbcBadCaseRepository implements BadCaseRepository {
                     prompt_version, model_name, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """, badCase.badCaseId(), badCase.taskId(), badCase.category().name(), badCase.reason(),
-                badCase.traceSnapshot(), badCase.promptVersion(), badCase.modelName(), badCase.createdAt());
+                badCase.traceSnapshot(), badCase.promptVersion(), badCase.modelName(),
+                timestamp(badCase.createdAt()));
         return badCase;
     }
 
@@ -37,6 +40,6 @@ public class JdbcBadCaseRepository implements BadCaseRepository {
                 rs.getString("bad_case_id"), rs.getString("task_id"),
                 BadCaseCategory.valueOf(rs.getString("category")), rs.getString("reason"),
                 rs.getString("trace_snapshot"), rs.getString("prompt_version"), rs.getString("model_name"),
-                rs.getObject("created_at", Instant.class)));
+                instant(rs, "created_at")));
     }
 }
