@@ -95,6 +95,62 @@
       font-size: 14px;
     }
     .links a:hover { border-color: #38bdf8; }
+    .demo-run {
+      margin-top: 16px;
+      display: grid;
+      grid-template-columns: .9fr 1.1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    .demo-form {
+      display: grid;
+      gap: 10px;
+    }
+    label { color: #cbd5e1; font-size: 13px; display: grid; gap: 6px; }
+    input, textarea {
+      width: 100%;
+      border: 1px solid #334155;
+      background: #090d14;
+      color: #e5edf8;
+      border-radius: 8px;
+      padding: 10px 11px;
+      font-family: inherit;
+      font-size: 14px;
+    }
+    textarea { min-height: 92px; resize: vertical; line-height: 1.5; }
+    button {
+      border: 1px solid #38bdf8;
+      background: #075985;
+      color: #f0f9ff;
+      border-radius: 8px;
+      padding: 11px 12px;
+      cursor: pointer;
+      font-weight: 700;
+    }
+    button:disabled { cursor: not-allowed; opacity: .55; }
+    .hint { color: #94a3b8; font-size: 12px; line-height: 1.5; }
+    .timeline { display: grid; gap: 8px; }
+    .step {
+      border: 1px solid #263449;
+      background: #111b2a;
+      border-radius: 8px;
+      padding: 10px;
+    }
+    .step strong { display: block; margin-bottom: 4px; color: #dbeafe; }
+    .step span { display: block; color: #a7b5c8; font-size: 12px; line-height: 1.45; }
+    .terminal {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      border: 1px solid #263449;
+      background: #070b12;
+      border-radius: 8px;
+      padding: 12px;
+      min-height: 94px;
+      color: #bae6fd;
+      font-family: "Cascadia Mono", Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.55;
+    }
     .live {
       margin-top: 16px;
       display: grid;
@@ -128,7 +184,7 @@
       header, .grid { grid-template-columns: 1fr; }
       .topology { grid-template-columns: 1fr 1fr; }
       .node:not(:last-child)::after { display: none; }
-      .cards, .links, .live { grid-template-columns: 1fr; }
+      .cards, .links, .live, .demo-run { grid-template-columns: 1fr; }
     }
     @media (max-width: 560px) {
       main { width: min(100% - 20px, 1180px); padding-top: 14px; }
@@ -170,7 +226,7 @@
         <div class="card"><h3>Reliable Dispatch</h3><p>Transactional Outbox、确认租约、指数退避、原子 claim，目标是让任务不因进程崩溃卡死。</p></div>
         <div class="card"><h3>Worker Ownership</h3><p>ownerId、leaseUntil、heartbeat 和 owner-fenced writes，避免旧 Worker 在 lease 过期后覆盖新结果。</p></div>
         <div class="card"><h3>Observable Runtime</h3><p>任务状态、step trace、model call audit、outbox 状态、health probe 和自动评测结果可查询。</p></div>
-        <div class="card"><h3>Feedback Loop</h3><p>Prompt 版本、评测结果与 Bad Case 关联，用最小闭环模拟 Agent 数据反馈飞轮。</p></div>
+        <div class="card"><h3>Feedback loop</h3><p>Prompt 版本、评测结果与 Bad Case 关联，用最小闭环模拟 Agent 数据反馈飞轮。</p></div>
       </div>
     </section>
 
@@ -215,6 +271,36 @@
       <div id="badCaseDesc" class="desc">读取 /api/v1/bad-cases</div>
     </section>
   </div>
+
+  <section class="demo-run" aria-label="live agent run">
+    <div>
+      <h2>Live Agent Run</h2>
+      <p class="lead" style="font-size: 14px; line-height: 1.65;">
+        面试官如果要求“现场跑一个 Agent”，可以用这里创建一个受控 Demo Task。
+        浏览器只临时使用你输入的写 token，不会把 token 写进代码或页面。
+      </p>
+      <div class="demo-form">
+        <label>
+          Write token
+          <input id="demoToken" type="password" autocomplete="off" placeholder="输入 X-AgentFlow-Token">
+        </label>
+        <label>
+          Goal
+          <textarea id="demoGoal">查询杭州天气并给出出行建议</textarea>
+        </label>
+        <button id="runDemo">Create Task and Poll Steps</button>
+        <div class="hint">
+          演示链路：POST /api/v1/tasks → GET /api/v1/tasks/{taskId} → GET /api/v1/tasks/{taskId}/steps。
+          如果 token 错误，会返回 401，这是公网写接口保护生效。
+        </div>
+      </div>
+    </div>
+    <div>
+      <h2>Run Trace</h2>
+      <div id="runLog" class="terminal">等待创建任务。</div>
+      <div id="runTimeline" class="timeline" style="margin-top: 10px;"></div>
+    </div>
+  </section>
 
   <footer>
     Java 17 · Spring Boot · PostgreSQL · Flyway · Transactional Outbox · Worker Lease · Kubernetes kind validation · Alibaba Cloud ECS
@@ -300,6 +386,97 @@
       text('badCaseDesc', cases.length ? '质量失败或运行失败样本已沉淀。' : '当前公网库没有 Bad Case，说明演示环境是干净状态。');
     })
     .catch(() => text('badCaseDesc', 'Bad Case API 暂时不可读。'));
+
+  const terminal = document.getElementById('runLog');
+  const timeline = document.getElementById('runTimeline');
+  const runButton = document.getElementById('runDemo');
+
+  function logRun(message) {
+    terminal.textContent = message;
+  }
+
+  function renderTask(task, steps) {
+    const lines = [
+      'taskId: ' + task.taskId,
+      'status: ' + task.status,
+      'currentStep: ' + task.currentStep + ' / ' + task.maxSteps,
+      task.result ? 'result: ' + task.result : '',
+      task.errorCode ? 'errorCode: ' + task.errorCode : ''
+    ].filter(Boolean);
+    logRun(lines.join('\n'));
+    timeline.innerHTML = '';
+    const statusStep = document.createElement('div');
+    statusStep.className = 'step';
+    statusStep.innerHTML = '<strong>Task Status · ' + task.status + '</strong><span>' +
+      'requestId=' + task.requestId + ' · updatedAt=' + task.updatedAt + '</span>';
+    timeline.appendChild(statusStep);
+    (steps || []).forEach(step => {
+      const item = document.createElement('div');
+      item.className = 'step';
+      item.innerHTML = '<strong>#' + step.sequence + ' · ' + step.actionType + ' · ' + step.status + '</strong><span>' +
+        (step.toolName ? 'tool=' + step.toolName + ' · ' : '') +
+        (step.inputSummary || '') + '</span><span>' +
+        (step.outputSummary || '') + '</span>';
+      timeline.appendChild(item);
+    });
+  }
+
+  async function getJson(url, options) {
+    const response = await fetch(url, options);
+    const body = await response.text();
+    let payload;
+    try { payload = body ? JSON.parse(body) : {}; } catch { payload = { raw: body }; }
+    if (!response.ok) {
+      throw new Error('HTTP ' + response.status + ': ' + JSON.stringify(payload).slice(0, 500));
+    }
+    return payload;
+  }
+
+  runButton.addEventListener('click', async () => {
+    const token = document.getElementById('demoToken').value.trim();
+    const goal = document.getElementById('demoGoal').value.trim();
+    if (!token) {
+      logRun('请先输入写 token。没有 token 时公网写接口会被拒绝，这是安全设计。');
+      return;
+    }
+    if (!goal) {
+      logRun('请先输入 goal。');
+      return;
+    }
+    runButton.disabled = true;
+    timeline.innerHTML = '';
+    try {
+      const requestId = 'web-demo-' + Date.now();
+      logRun('Creating task...\nrequestId: ' + requestId);
+      const task = await getJson('/api/v1/tasks', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-AgentFlow-Token': token
+        },
+        body: JSON.stringify({
+          requestId,
+          userId: 'public-demo',
+          goal,
+          maxSteps: 4,
+          timeoutSeconds: 60
+        })
+      });
+      let latest = task;
+      let steps = [];
+      for (let i = 0; i < 16; i++) {
+        latest = await getJson('/api/v1/tasks/' + encodeURIComponent(task.taskId));
+        steps = await getJson('/api/v1/tasks/' + encodeURIComponent(task.taskId) + '/steps');
+        renderTask(latest, steps);
+        if (['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(latest.status)) break;
+        await new Promise(resolve => setTimeout(resolve, 1200));
+      }
+    } catch (error) {
+      logRun(String(error.message || error));
+    } finally {
+      runButton.disabled = false;
+    }
+  });
 </script>
 </body>
 </html>
