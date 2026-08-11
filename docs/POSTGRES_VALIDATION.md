@@ -2,7 +2,7 @@
 
 ## Verified scope
 
-The runtime now supports both the default H2 mode and PostgreSQL 17 through the same repository contract and schema. A real PostgreSQL container test verifies:
+The runtime now supports both the default H2 mode and PostgreSQL 17 through the same repository contract and Flyway-managed schema. A real PostgreSQL container test verifies:
 
 - schema initialization on PostgreSQL;
 - idempotent task creation using `ON CONFLICT DO NOTHING`;
@@ -12,6 +12,8 @@ The runtime now supports both the default H2 mode and PostgreSQL 17 through the 
 - timestamp round trips through the PostgreSQL JDBC driver.
 
 The initial real-database test found that PostgreSQL JDBC does not infer a SQL type for bare `java.time.Instant` parameters. The fix keeps `Instant` in the domain and converts only at the JDBC boundary using `java.sql.Timestamp`. This is preferable to leaking driver-specific time types through the domain model.
+
+The pre-Flyway retained volume was subsequently baselined at version 0 and migrated to V1 without losing the task evidence below; see [FLYWAY_MIGRATIONS.md](FLYWAY_MIGRATIONS.md).
 
 ## Compose persistence experiment
 

@@ -8,7 +8,7 @@
 
 1. 基于 Java 17、Spring Boot 与 JDBC 构建 Agent 异步任务运行时，实现有界模型决策—工具—观察循环、requestId 幂等接纳、显式状态机、deadline、step trace、规则评测与 Bad Case 数据闭环。
 2. 以 Transactional Outbox 关闭数据库提交与队列投递双写窗口，结合确认租约、指数退避、条件更新原子 claim 和同事务 ack，实现至少一次投递与幂等消费入口。
-3. 设计 53 项自动化测试覆盖事务回滚、并发抢占、PostgreSQL 17、步骤预算、模型错误治理、千问 HTTP 契约、Worker 并发、指标与 Kubernetes；通过 Docker `SIGKILL`、PostgreSQL 应用重建与 kind Pod 替换实验验证数据存续。
+3. 设计 54 项自动化测试覆盖事务回滚、并发抢占、PostgreSQL 17/Flyway 升级、步骤预算、模型错误治理、千问 HTTP 契约、Worker 并发、指标与 Kubernetes；通过 Docker `SIGKILL`、PostgreSQL 原地升级/应用重建与 kind Pod 替换实验验证数据存续。
 
 ## STAR：发现并修复双写窗口
 
@@ -26,7 +26,7 @@
 
 ### Result
 
-任务与事件同事务，队列丢失可重投，重复投递只有一个 claim 成功；53 项测试通过，Docker 强杀后同一 taskId 恢复成功，PostgreSQL 应用容器重建后 trace 仍在，kind Pod 替换后已完成任务仍可查询。
+任务与事件同事务，队列丢失可重投，重复投递只有一个 claim 成功；54 项测试通过，Docker 强杀后同一 taskId 恢复成功，PostgreSQL Flyway 升级与应用容器重建后 trace 仍在，kind Pod 替换后已完成任务仍可查询。
 
 ## STAR：测试发现跨 Context 竞态
 

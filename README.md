@@ -116,7 +116,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1
 - 千问 429/408/425/5xx 与传输/超时错误可重试，其他 4xx 和非法决策按永久错误终止。
 - 工具观察在进入下一轮模型上下文前执行长度与指令覆盖检查，最终答案执行疑似凭证泄漏检查。
 - PostgreSQL 17 已通过 Testcontainers 全链路测试和应用容器重建持久化实验；共享存储不等于多 Worker 副本已安全。
-- Docker Compose 已完成容器构建、首页、健康检查和完整 Demo 回归；共 53 项自动化测试。
+- Flyway V1 已验证空库迁移、旧 PostgreSQL schema baseline 升级及保留卷数据不丢。
+- Docker Compose 已完成容器构建、首页、健康检查和完整 Demo 回归；共 54 项自动化测试。
 - kind Kubernetes 1.34 已完成真实 rollout、PVC、探针、Token、非 root/只读根目录、任务执行与 Pod 自愈验证。
 - GitHub Actions 在 Java 17 上执行测试、打包和容器构建。
 
@@ -129,6 +130,7 @@ Kubernetes 一键验证、资源取舍与故障排查见 [`docs/KUBERNETES_RUNBO
 有界 Agent loop、千问 JSON 决策协议与验证边界见 [`docs/AGENT_LOOP_AND_QWEN.md`](docs/AGENT_LOOP_AND_QWEN.md)。
 模型错误分类、用量审计与内容安全边界见 [`docs/MODEL_GOVERNANCE.md`](docs/MODEL_GOVERNANCE.md)。
 PostgreSQL 驱动兼容性与应用重建持久化证据见 [`docs/POSTGRES_VALIDATION.md`](docs/POSTGRES_VALIDATION.md)。
+Flyway 空库/旧库升级策略与保留卷证据见 [`docs/FLYWAY_MIGRATIONS.md`](docs/FLYWAY_MIGRATIONS.md)。
 完整面试作战包（项目介绍、演示、追问题库、Coding 速补与模拟面试）见 [`docs/interview/README.md`](docs/interview/README.md)。
 
 通义千问适配器已提供，但默认不启用。将 `AGENTFLOW_MODEL_PROVIDER` 设为 `qwen` 并配置 `DASHSCOPE_API_KEY` 后才会访问百炼 OpenAI 兼容接口；默认北京地址可由 `DASHSCOPE_BASE_URL` 覆盖。Mock 与真实模型共享同一 `ModelClient` 决策边界。当前已完成本地 HTTP 契约验证；因工作区没有 Key，未声称真实千问调用成功。
