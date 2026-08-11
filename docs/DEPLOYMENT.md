@@ -88,6 +88,10 @@ The runtime is exposed on port `8081` by default so it can coexist with the H2 d
 Run `scripts/postgres-smoke.ps1` to verify a compound task remains queryable after only the
 application container is recreated. See [POSTGRES_VALIDATION.md](POSTGRES_VALIDATION.md).
 
+Database schema changes are managed by Flyway. The initial V1 migration supports empty databases
+and a baseline-0 bridge for pre-Flyway H2/PostgreSQL schemas. See
+[FLYWAY_MIGRATIONS.md](FLYWAY_MIGRATIONS.md) before adding or changing columns.
+
 ## Kubernetes MVP
 
 The files in `k8s/` demonstrate a single-replica deployment with resource limits and health probes.
@@ -105,7 +109,7 @@ multiple Worker replicas, so the manifest deliberately uses one replica.
 Before horizontal scaling:
 
 1. Replace `LocalTaskQueue` with RocketMQ.
-2. Promote the verified PostgreSQL adapter to managed PostgreSQL and add migrations/locking.
+2. Promote the verified PostgreSQL/Flyway adapter to managed PostgreSQL and add locking.
 3. Replace `LocalPromptRegistry` with Nacos Prompt Registry.
 4. Route model traffic through Higress/MSE AI Gateway.
 5. Export OpenTelemetry traces and business metrics.

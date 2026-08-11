@@ -1,3 +1,4 @@
+-- Portable bootstrap for H2 PostgreSQL mode and PostgreSQL 17.
 CREATE TABLE IF NOT EXISTS agent_task (
     task_id VARCHAR(64) PRIMARY KEY,
     request_id VARCHAR(128) NOT NULL UNIQUE,
