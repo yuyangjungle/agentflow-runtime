@@ -53,8 +53,17 @@ class PostgresFlywayBaselineIntegrationTest {
         List<String> types = jdbcTemplate.queryForList(
                 "SELECT type FROM flyway_schema_history ORDER BY installed_rank", String.class);
 
-        assertThat(versions).containsExactly("0", "1");
-        assertThat(types).containsExactly("BASELINE", "SQL");
+        assertThat(versions).containsExactly("0", "1", "2");
+        assertThat(types).containsExactly("BASELINE", "SQL", "SQL");
+        List<String> leaseColumns = jdbcTemplate.queryForList("""
+                SELECT column_name
+                FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND table_name = 'agent_task'
+                  AND column_name IN ('owner_id', 'lease_until')
+                ORDER BY column_name
+                """, String.class);
+        assertThat(leaseColumns).containsExactly("lease_until", "owner_id");
 
         AgentTask created = taskService.create(new CreateTaskCommand(
                 "flyway-baseline-" + UUID.randomUUID(), "migration-test", "calculate 17 * 23",

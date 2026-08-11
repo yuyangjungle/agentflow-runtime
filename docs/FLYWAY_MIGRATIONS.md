@@ -16,8 +16,8 @@ Configuration:
 
 Automated tests cover both paths on PostgreSQL 17:
 
-1. an empty Testcontainers database migrates to V1 and runs the full Agent task contract;
-2. a Testcontainers database preloaded with the legacy schema is baselined at 0, applies V1, and executes a task;
+1. an empty Testcontainers database migrates through V2 and runs the full Agent task contract;
+2. a Testcontainers database preloaded with the legacy schema is baselined at 0, applies V1 and V2, verifies the lease columns, and executes a task;
 3. a retained Compose PostgreSQL volume containing real task data was upgraded in place.
 
 Verified retained-volume history:
@@ -26,6 +26,7 @@ Verified retained-volume history:
 installed_rank  version  description           type      success
 1               0        << Flyway Baseline >>  BASELINE  true
 2               1        initial schema         SQL       true
+3               2        worker owner lease     SQL       true
 ```
 
 After the upgrade, task `a5d57018-5b39-4e51-ac42-61a64bbf5a8c` remained `SUCCEEDED` with 2 tool steps and 3 model calls.

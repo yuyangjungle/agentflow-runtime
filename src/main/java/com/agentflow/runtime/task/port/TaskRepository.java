@@ -12,9 +12,14 @@ public interface TaskRepository {
 
     AgentTask update(AgentTask task);
 
-    Optional<AgentTask> claimQueued(String taskId, Instant claimedAt);
+    Optional<AgentTask> claimQueued(String taskId, String ownerId,
+                                    Instant claimedAt, Instant leaseUntil);
 
-    List<String> recoverInterrupted(Instant recoveredAt);
+    AgentTask updateOwned(AgentTask task, String ownerId, Instant checkedAt);
+
+    boolean renewLease(String taskId, String ownerId, Instant checkedAt, Instant leaseUntil);
+
+    List<String> recoverExpired(Instant recoveredAt);
 
     Optional<AgentTask> findById(String taskId);
 

@@ -2,6 +2,10 @@
 
 [![CI](https://github.com/yuyangjungle/agentflow-runtime/actions/workflows/ci.yml/badge.svg)](https://github.com/yuyangjungle/agentflow-runtime/actions/workflows/ci.yml)
 
+## Latest reliability increment
+
+In-flight tasks now use database-backed worker ownership leases: unique owner IDs, heartbeat renewal, expired-only recovery and owner-fenced state writes. The implementation is covered by 56 tests, including a slow-model heartbeat scenario and PostgreSQL 17 Flyway V2 migration. This is deliberately not described as end-to-end exactly-once; external tool side effects still require idempotency and the local wake-up queue remains single-node infrastructure. See [`docs/WORKER_LEASES.md`](docs/WORKER_LEASES.md).
+
 ## Performance snapshot
 
 Under a repeatable local Docker workload (1 CPU, 768 MiB, 200 tasks, concurrency 20), bounded four-thread worker execution raised median completion throughput from **8.24 to 28.27 tasks/s (3.43x)** and reduced median-run P95 end-to-end latency from **21.45 s to 4.80 s**. Prometheus metrics are available at `/actuator/prometheus`. See [`docs/PERFORMANCE_REPORT.md`](docs/PERFORMANCE_REPORT.md) for raw samples, methodology, and limitations.
