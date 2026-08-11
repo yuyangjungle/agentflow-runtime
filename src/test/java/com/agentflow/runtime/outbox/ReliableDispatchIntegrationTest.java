@@ -5,6 +5,7 @@ import com.agentflow.runtime.task.application.TaskApplicationService;
 import com.agentflow.runtime.task.domain.AgentTask;
 import com.agentflow.runtime.task.domain.FailureMode;
 import com.agentflow.runtime.task.domain.TaskStatus;
+import com.agentflow.runtime.task.domain.TaskLeaseLostException;
 import com.agentflow.runtime.task.port.TaskRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -90,7 +91,11 @@ class ReliableDispatchIntegrationTest {
         try {
             List<CompletableFuture<Boolean>> claims = java.util.stream.IntStream.range(0, 8)
                     .mapToObj(ignored -> CompletableFuture.supplyAsync(
-                            () -> taskRepository.claimQueued(task.taskId(), Instant.now()).isPresent(), executor))
+                            () -> {
+                                Instant now = Instant.now();
+                                return taskRepository.claimQueued(task.taskId(), UUID.randomUUID().toString(),
+                                        now, now.plusSeconds(10)).isPresent();
+                            }, executor))
                     .toList();
 
             long successfulClaims = claims.stream().map(CompletableFuture::join)
@@ -106,13 +111,34 @@ class ReliableDispatchIntegrationTest {
     @Test
     void startupRecoveryRequeuesInterruptedTaskAndCreatesNewDispatchEvent() {
         AgentTask task = insertQueuedTask("recover-" + UUID.randomUUID());
-        assertThat(taskRepository.claimQueued(task.taskId(), Instant.now())).isPresent();
+        Instant now = Instant.now();
+        assertThat(taskRepository.claimQueued(task.taskId(), "expired-owner",
+                now.minusSeconds(10), now.minusSeconds(1))).isPresent();
 
         recovery.recover();
 
         assertThat(taskRepository.findById(task.taskId()).orElseThrow().status())
                 .isEqualTo(TaskStatus.QUEUED);
         assertThat(countEvents(task.taskId())).isEqualTo(1);
+    }
+
+    @Test
+    void activeLeaseCannotBeRecoveredAndExpiredLeaseFencesTheOldOwner() {
+        AgentTask task = insertQueuedTask("lease-fencing-" + UUID.randomUUID());
+        Instant now = Instant.now();
+        AgentTask ownerATask = taskRepository.claimQueued(task.taskId(), "owner-a",
+                now, now.plusSeconds(5)).orElseThrow();
+
+        assertThat(taskRepository.recoverExpired(now.plusSeconds(4))).isEmpty();
+        assertThat(taskRepository.claimQueued(task.taskId(), "owner-b",
+                now.plusSeconds(4), now.plusSeconds(9))).isEmpty();
+
+        assertThat(taskRepository.recoverExpired(now.plusSeconds(6))).containsExactly(task.taskId());
+        assertThat(taskRepository.claimQueued(task.taskId(), "owner-b",
+                now.plusSeconds(6), now.plusSeconds(11))).isPresent();
+        assertThatThrownBy(() -> taskRepository.updateOwned(
+                ownerATask, "owner-a", now.plusSeconds(6)))
+                .isInstanceOf(TaskLeaseLostException.class);
     }
 
     @Test

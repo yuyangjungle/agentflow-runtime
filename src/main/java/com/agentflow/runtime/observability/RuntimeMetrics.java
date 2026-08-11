@@ -26,6 +26,8 @@ public class RuntimeMetrics {
     private final Counter relayFailures;
     private final Counter recoveredTasks;
     private final Counter stepBudgetExhaustions;
+    private final Counter leaseRenewals;
+    private final Counter leaseLosses;
 
     public RuntimeMetrics(MeterRegistry registry, TaskQueue taskQueue, WorkerExecutionPool workerPool) {
         this.registry = registry;
@@ -40,6 +42,8 @@ public class RuntimeMetrics {
         this.relayFailures = registry.counter("agentflow.outbox.relay.failures");
         this.recoveredTasks = registry.counter("agentflow.tasks.recovered");
         this.stepBudgetExhaustions = registry.counter("agentflow.agent.step.budget.exhaustions");
+        this.leaseRenewals = registry.counter("agentflow.worker.lease.renewals");
+        this.leaseLosses = registry.counter("agentflow.worker.lease.losses");
         Gauge.builder("agentflow.queue.depth", taskQueue, TaskQueue::depth).register(registry);
         Gauge.builder("agentflow.worker.active", workerPool, WorkerExecutionPool::activeCount).register(registry);
         Gauge.builder("agentflow.worker.queue.depth", workerPool, WorkerExecutionPool::queueDepth).register(registry);
@@ -64,6 +68,8 @@ public class RuntimeMetrics {
         registry.counter("agentflow.agent.tool.calls", "tool", toolName, "outcome", "succeeded").increment();
     }
     public void stepBudgetExhausted() { stepBudgetExhaustions.increment(); }
+    public void leaseRenewed() { leaseRenewals.increment(); }
+    public void leaseLost() { leaseLosses.increment(); }
 
     public void modelCall(String model, String outcome, Duration duration, ModelUsage usage,
                           String errorCode) {

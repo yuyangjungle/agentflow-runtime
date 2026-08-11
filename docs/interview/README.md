@@ -25,6 +25,7 @@
 | `06_ONE_PAGE_CHEATSHEET.md` | 面试前 10 分钟速记 |
 | `07_RESUME_AND_HR.md` | 简历 bullet、行为面与诚实边界 |
 | `08_MOCK_INTERVIEW.md` | 45 分钟模拟面试脚本与评分表 |
+| `09_WORKER_LEASES_QA.md` | owner 租约、心跳、故障接管、fencing 与 exactly-once 边界 |
 
 ## 核心策略
 

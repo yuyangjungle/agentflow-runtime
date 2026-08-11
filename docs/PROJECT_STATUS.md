@@ -6,7 +6,7 @@
 
 核心闭环已经可以本地运行和演示。默认使用 Mock 模型和 Mock 天气工具，因此不依赖 API Key、云账号或外网。真实通义千问适配器已经实现，但未在没有用户密钥的情况下冒险调用。
 
-最新自动化验证结果：54 个测试，0 failures，0 errors，0 skipped。
+最新自动化验证结果：56 个测试，0 failures，0 errors，0 skipped。
 
 ## 一分钟项目介绍
 
@@ -31,7 +31,7 @@ AgentFlow Runtime 是一个面向长任务的最小 Agent 运行与反馈平台�
 | Docker / Compose | 镜像与本地部署材料 | 已实际完成镜像构建、容器启动、健康检查、生产配置和持久化重启验证 |
 | Kubernetes / kind | Deployment、Service、ConfigMap、Secret、PVC 与探针 | 已在 kind Kubernetes 1.34 完成 rollout、鉴权任务、非 root/只读根目录、Pod 自愈和 PVC 数据存续验证；仍是单节点单副本，不声称生产高可用 |
 | Flyway | 版本化数据库迁移 | 空 H2/PostgreSQL 运行 V1；旧 PostgreSQL schema 自动 baseline 0 后运行幂等 V1 |
-| JUnit 5 / Spring Boot Test | 单元与集成测试 | 54 个测试全部通过；覆盖事务回滚、投递失败、租约重投、并发 claim、旧数据补偿、Flyway 升级、重启恢复、Worker 并发、Agent loop、模型治理、PostgreSQL、千问契约、Prometheus 与 Kubernetes |
+| JUnit 5 / Spring Boot Test | 单元与集成测试 | 56 个测试全部通过；覆盖事务回滚、投递失败、租约重投、并发 claim、owner fencing、慢调用心跳、旧数据补偿、Flyway 升级、重启恢复、Worker 并发、Agent loop、模型治理、PostgreSQL、千问契约、Prometheus 与 Kubernetes |
 | Actuator + Micrometer Prometheus | 健康检查与运行指标 | 提供 `/actuator/health`、任务吞吐/耗时、Worker 队列及 Outbox 投递指标 |
 
 ## 和岗位 JD 的映射
@@ -98,7 +98,7 @@ $env:DASHSCOPE_MODEL = "qwen-plus"
 
 1. ~~H2 换 PostgreSQL。~~ 已在 PostgreSQL 17/Testcontainers/Compose 验证，生产还需迁移工具。
 2. Relay 下游从本地队列换 RocketMQ/Kafka（Outbox 保留）。
-3. 引入 owner 租约、心跳、超时扫描和死信队列，支持多副本 Worker 恢复。
+3. ~~引入 owner 租约、心跳和超时扫描。~~ 已完成数据库所有权、续租、过期接管与旧 owner 写入 fencing；死信队列和外部 MQ 仍未完成。
 5. Nacos 管理配置和服务发现，Higress/MSE 承担网关鉴权、限流和模型路由。
 6. OpenTelemetry 补齐跨服务 trace 和指标。
 7. 再扩展 RAG、长期记忆、多 Agent 与 AgentScope 编排。
@@ -111,11 +111,11 @@ $env:DASHSCOPE_MODEL = "qwen-plus"
 
 ### 为什么现在不能多副本？
 
-本地队列和 H2 不共享，多副本会产生任务归属、重复消费和状态一致性问题。Deployment 暂设一个副本是诚实的安全边界；换共享数据库和消息队列后再横向扩展。
+PostgreSQL owner 租约已经解决执行期任务归属、过期接管和旧 Worker 状态覆盖问题，但本地唤醒队列仍不是跨实例消息基础设施，外部工具副作用也需要幂等键。Deployment 暂设一个副本是诚实的安全边界；换共享消息队列并完成真实双实例故障实验后再横向扩展。
 
 ### 如何保证任务不丢？
 
-当前版本在同一事务写任务和 Outbox，Relay 对未确认事件租约重投；Worker 用条件更新原子 claim，并在 claim 事务内确认事件。队列满只会触发 Outbox 退避，不会丢投递意图。单实例重启能恢复中断状态；多副本仍需要 owner 租约与心跳。
+当前版本在同一事务写任务和 Outbox，Relay 对未确认事件租约重投；Worker 用条件更新原子 claim，并写入 owner 租约、定时心跳续租。恢复器只接管过期任务，所有状态写入都受 owner 与有效期 fencing。队列满只会触发 Outbox 退避，不会丢投递意图；跨实例传输仍需要外部 MQ。
 
 ## 本轮可靠性修正
 

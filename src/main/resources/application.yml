@@ -56,6 +56,11 @@ agentflow:
     dispatch-batch-size: 32
     execution-threads: 4
     execution-queue-capacity: 32
+    instance-id: ${AGENTFLOW_INSTANCE_ID:${random.uuid}}
+    lease-duration-ms: 5000
+    lease-heartbeat-ms: 1000
+    recovery-delay-ms: 2000
+    recovery-initial-delay-ms: 5000
   outbox:
     relay-delay-ms: 100
     initial-delay-ms: 0

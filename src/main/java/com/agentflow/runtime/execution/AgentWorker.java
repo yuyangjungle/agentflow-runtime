@@ -5,6 +5,7 @@ import com.agentflow.runtime.task.domain.FailureMode;
 import com.agentflow.runtime.task.domain.TaskActionType;
 import com.agentflow.runtime.task.domain.TaskStatus;
 import com.agentflow.runtime.task.domain.TaskStep;
+import com.agentflow.runtime.task.domain.TaskLeaseLostException;
 import com.agentflow.runtime.task.port.TaskRepository;
 import com.agentflow.runtime.task.port.TaskStepRepository;
 import com.agentflow.runtime.evaluation.TaskEvaluator;
@@ -43,6 +44,7 @@ public class AgentWorker {
     private final RuntimeMetrics metrics;
     private final ModelCallAuditRepository modelCallAuditRepository;
     private final AgentContentPolicy contentPolicy;
+    private final TaskLeaseManager leaseManager;
     private final int dispatchBatchSize;
     private final long modelRetryBaseDelayMs;
     private final long modelRetryMaxDelayMs;
@@ -56,6 +58,7 @@ public class AgentWorker {
                        WorkerExecutionPool workerPool, RuntimeMetrics metrics,
                        ModelCallAuditRepository modelCallAuditRepository,
                        AgentContentPolicy contentPolicy,
+                       TaskLeaseManager leaseManager,
                        PlatformTransactionManager transactionManager,
                        @Value("${agentflow.worker.dispatch-batch-size:32}") int dispatchBatchSize,
                        @Value("${agentflow.model.retry-base-delay-ms:250}") long modelRetryBaseDelayMs,
@@ -72,6 +75,7 @@ public class AgentWorker {
         this.metrics = metrics;
         this.modelCallAuditRepository = modelCallAuditRepository;
         this.contentPolicy = contentPolicy;
+        this.leaseManager = leaseManager;
         if (dispatchBatchSize < 1 || modelRetryBaseDelayMs < 1
                 || modelRetryMaxDelayMs < modelRetryBaseDelayMs) {
             throw new IllegalArgumentException("Worker batch size and model retry delays are invalid");
@@ -111,7 +115,18 @@ public class AgentWorker {
         if (task == null) {
             return;
         }
+        leaseManager.track(taskId);
+        try {
+            runClaimedTask(task);
+        } catch (TaskLeaseLostException exception) {
+            log.warn("Stopped stale worker after lease loss ownerId={}", leaseManager.ownerId());
+        } finally {
+            leaseManager.release(taskId);
+        }
+    }
 
+    private void runClaimedTask(AgentTask task) {
+        String taskId = task.taskId();
         Instant deadline = task.createdAt().plusSeconds(task.timeoutSeconds());
         Instant started = clock.instant();
         Instant modelStarted = started;
@@ -123,7 +138,7 @@ public class AgentWorker {
             while (true) {
                 transactions.executeWithoutResult(ignored -> {
                     task.transitionTo(TaskStatus.WAITING_MODEL, clock.instant());
-                    taskRepository.update(task);
+                    leaseManager.updateOwned(task, clock.instant());
                 });
                 Duration modelBudget = remaining(deadline);
                 List<ToolObservation> decisionContext = List.copyOf(observations);
@@ -131,6 +146,7 @@ public class AgentWorker {
                 ModelCallResult modelCall = timedExecution.call("model decision", modelBudget,
                         () -> modelClient.decideWithUsage(task.goal(), decisionContext,
                                 task.promptVersion(), modelBudget));
+                leaseManager.assertAndRenew(taskId, clock.instant());
                 Duration modelDuration = Duration.between(modelStarted, clock.instant());
                 recordModelSuccess(task, modelCall, modelDuration);
                 AgentDecision decision = modelCall.decision();
@@ -143,7 +159,7 @@ public class AgentWorker {
                     transactions.executeWithoutResult(ignored -> {
                         task.transitionTo(TaskStatus.RUNNING, clock.instant());
                         task.complete(safeAnswer, clock.instant());
-                        taskRepository.update(task);
+                        leaseManager.updateOwned(task, clock.instant());
                         evaluator.evaluate(task);
                     });
                     metrics.taskCompleted("succeeded", Duration.between(task.createdAt(), clock.instant()));
@@ -161,13 +177,14 @@ public class AgentWorker {
                 transactions.executeWithoutResult(ignored -> {
                     task.transitionTo(TaskStatus.RUNNING, clock.instant());
                     task.transitionTo(TaskStatus.WAITING_TOOL, clock.instant());
-                    taskRepository.update(task);
+                    leaseManager.updateOwned(task, clock.instant());
                 });
 
                 injectFailureIfRequested(task);
                 started = clock.instant();
                 String toolOutput = timedExecution.call("tool execution", remaining(deadline),
                         () -> toolRegistry.required(selectedTool).execute(toolInput));
+                leaseManager.assertAndRenew(taskId, clock.instant());
                 String safeToolOutput = contentPolicy.validateObservation(toolOutput);
                 Instant toolStarted = started;
                 transactions.executeWithoutResult(ignored -> {
@@ -175,12 +192,13 @@ public class AgentWorker {
                     stepRepository.insert(toolStep(task, selectedTool, toolInput, safeToolOutput,
                             "SUCCEEDED", toolStarted));
                     task.transitionTo(TaskStatus.RUNNING, clock.instant());
-                    taskRepository.update(task);
+                    leaseManager.updateOwned(task, clock.instant());
                 });
                 observations.add(new ToolObservation(selectedTool, toolInput, safeToolOutput));
                 metrics.toolCompleted(selectedTool);
             }
         } catch (ModelClientException exception) {
+            leaseManager.assertAndRenew(taskId, clock.instant());
             Duration duration = Duration.between(modelStarted, clock.instant());
             recordModelFailure(task, exception, duration);
             metrics.modelCall(modelClient.name(), "failed", duration, ModelUsage.unknown(), exception.code());
@@ -200,6 +218,7 @@ public class AgentWorker {
                         new IllegalStateException(exception.code()));
             }
         } catch (TemporaryExecutionException exception) {
+            leaseManager.assertAndRenew(taskId, clock.instant());
             String failedTool = toolName;
             Instant failedStarted = started;
             TaskStatus outcome = transactions.execute(ignored -> {
@@ -255,7 +274,7 @@ public class AgentWorker {
 
     private AgentTask claim(String taskId) {
         Instant now = clock.instant();
-        AgentTask task = taskRepository.claimQueued(taskId, now).orElse(null);
+        AgentTask task = leaseManager.claim(taskId, now).orElse(null);
         if (task != null) {
             outboxRepository.markConsumedForTask(taskId, now);
             metrics.claimSucceeded();
@@ -287,15 +306,15 @@ public class AgentWorker {
     private TaskStatus retryOrFail(AgentTask task, String errorCode, Duration retryDelay) {
         if (task.retryCount() < task.maxRetries()) {
             task.recordRetry(errorCode, clock.instant());
-            taskRepository.update(task);
+            leaseManager.updateOwned(task, clock.instant());
             task.transitionTo(TaskStatus.QUEUED, clock.instant());
-            taskRepository.update(task);
+            leaseManager.updateOwned(task, clock.instant());
             outboxRepository.appendTaskDispatch(task.taskId(), clock.instant().plus(retryDelay));
             log.warn("Task scheduled for retry code={} retry={} delayMs={}",
                     errorCode, task.retryCount(), retryDelay.toMillis());
         } else {
             task.fail(errorCode, clock.instant());
-            taskRepository.update(task);
+            leaseManager.updateOwned(task, clock.instant());
             evaluator.evaluate(task);
             log.error("Task failed permanently code={}", errorCode);
         }
@@ -323,7 +342,7 @@ public class AgentWorker {
             }
             stepRepository.insert(failureStep(persisted, toolName, exception.getMessage(), started));
             persisted.fail(errorCode, clock.instant());
-            taskRepository.update(persisted);
+            leaseManager.updateOwned(persisted, clock.instant());
             evaluator.evaluate(persisted);
             return persisted.createdAt();
         });

@@ -3,6 +3,7 @@ package com.agentflow.runtime.task.adapter.persistence;
 import com.agentflow.runtime.task.domain.AgentTask;
 import com.agentflow.runtime.task.domain.FailureMode;
 import com.agentflow.runtime.task.domain.TaskStatus;
+import com.agentflow.runtime.task.domain.TaskLeaseLostException;
 import com.agentflow.runtime.task.port.TaskRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -73,28 +74,73 @@ public class JdbcTaskRepository implements TaskRepository {
     }
 
     @Override
-    public Optional<AgentTask> claimQueued(String taskId, Instant claimedAt) {
+    public Optional<AgentTask> claimQueued(String taskId, String ownerId,
+                                           Instant claimedAt, Instant leaseUntil) {
         int rows = jdbcTemplate.update("""
                 UPDATE agent_task
-                   SET status = ?, updated_at = ?
+                   SET status = ?, owner_id = ?, lease_until = ?, updated_at = ?
                  WHERE task_id = ? AND status = ?
-                """, TaskStatus.RUNNING.name(), timestamp(claimedAt), taskId, TaskStatus.QUEUED.name());
+                """, TaskStatus.RUNNING.name(), ownerId, timestamp(leaseUntil),
+                timestamp(claimedAt), taskId, TaskStatus.QUEUED.name());
         return rows == 1 ? findById(taskId) : Optional.empty();
     }
 
     @Override
-    public List<String> recoverInterrupted(Instant recoveredAt) {
+    public AgentTask updateOwned(AgentTask task, String ownerId, Instant checkedAt) {
+        boolean release = task.status() == TaskStatus.QUEUED || task.status().isTerminal();
+        int rows;
+        if (release) {
+            rows = jdbcTemplate.update("""
+                    UPDATE agent_task
+                       SET status = ?, current_step = ?, retry_count = ?, result_text = ?,
+                           error_code = ?, prompt_version = ?, model_name = ?, updated_at = ?,
+                           owner_id = NULL, lease_until = NULL
+                     WHERE task_id = ? AND owner_id = ? AND lease_until > ?
+                    """, task.status().name(), task.currentStep(), task.retryCount(), task.result(),
+                    task.errorCode(), task.promptVersion(), task.modelName(), timestamp(task.updatedAt()),
+                    task.taskId(), ownerId, timestamp(checkedAt));
+        } else {
+            rows = jdbcTemplate.update("""
+                    UPDATE agent_task
+                       SET status = ?, current_step = ?, retry_count = ?, result_text = ?,
+                           error_code = ?, prompt_version = ?, model_name = ?, updated_at = ?
+                     WHERE task_id = ? AND owner_id = ? AND lease_until > ?
+                    """, task.status().name(), task.currentStep(), task.retryCount(), task.result(),
+                    task.errorCode(), task.promptVersion(), task.modelName(), timestamp(task.updatedAt()),
+                    task.taskId(), ownerId, timestamp(checkedAt));
+        }
+        if (rows != 1) throw new TaskLeaseLostException(task.taskId(), ownerId);
+        return task;
+    }
+
+    @Override
+    public boolean renewLease(String taskId, String ownerId, Instant checkedAt, Instant leaseUntil) {
+        return jdbcTemplate.update("""
+                UPDATE agent_task
+                   SET lease_until = ?
+                 WHERE task_id = ? AND owner_id = ? AND lease_until > ?
+                   AND status IN (?, ?, ?, ?)
+                """, timestamp(leaseUntil), taskId, ownerId, timestamp(checkedAt),
+                TaskStatus.RUNNING.name(), TaskStatus.WAITING_MODEL.name(),
+                TaskStatus.WAITING_TOOL.name(), TaskStatus.RETRYING.name()) == 1;
+    }
+
+    @Override
+    public List<String> recoverExpired(Instant recoveredAt) {
         List<String> candidates = jdbcTemplate.queryForList("""
                 SELECT task_id FROM agent_task
                  WHERE status IN (?, ?, ?, ?)
+                   AND (lease_until IS NULL OR lease_until <= ?)
                 """, String.class, TaskStatus.RUNNING.name(), TaskStatus.WAITING_MODEL.name(),
-                TaskStatus.WAITING_TOOL.name(), TaskStatus.RETRYING.name());
+                TaskStatus.WAITING_TOOL.name(), TaskStatus.RETRYING.name(), timestamp(recoveredAt));
         return candidates.stream().filter(taskId -> jdbcTemplate.update("""
-                UPDATE agent_task SET status = ?, updated_at = ?
+                UPDATE agent_task
+                   SET status = ?, owner_id = NULL, lease_until = NULL, updated_at = ?
                  WHERE task_id = ? AND status IN (?, ?, ?, ?)
+                   AND (lease_until IS NULL OR lease_until <= ?)
                 """, TaskStatus.QUEUED.name(), timestamp(recoveredAt), taskId, TaskStatus.RUNNING.name(),
                 TaskStatus.WAITING_MODEL.name(), TaskStatus.WAITING_TOOL.name(),
-                TaskStatus.RETRYING.name()) == 1).toList();
+                TaskStatus.RETRYING.name(), timestamp(recoveredAt)) == 1).toList();
     }
 
     @Override
