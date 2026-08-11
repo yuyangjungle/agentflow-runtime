@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="AgentFlow Runtime：面向长任务的 Agent 运行、调度、存储与反馈平台工程案例。">
+  <meta name="theme-color" content="#07111f">
+  <title>AgentFlow Runtime · Engineering Case Study</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <header class="site-header">
+    <a class="brand" href="#top" aria-label="AgentFlow Runtime 首页">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>AgentFlow Runtime</span>
+    </a>
+    <nav aria-label="主要导航">
+      <a href="#architecture">架构</a>
+      <a href="#evidence">证据</a>
+      <a href="#boundaries">边界</a>
+      <a class="nav-cta" href="https://github.com/yuyangjungle/agentflow-runtime" target="_blank" rel="noreferrer">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="hero-copy">
+        <p class="kicker"><span></span> AI Agent Infrastructure · Engineering Case Study</p>
+        <h1>让 Agent 长任务<br><em>可运行，也可恢复。</em></h1>
+        <p class="hero-lead">一个用 Java / Spring Boot 构建的最小 Agent Runtime：围绕可靠投递、受控执行、Worker 所有权、可观测轨迹与自动评测，回答“Agent 如何稳定跑完一件事”。</p>
+        <div class="hero-actions">
+          <a class="button primary" href="#evidence">查看验证证据</a>
+          <a class="button secondary" href="https://github.com/yuyangjungle/agentflow-runtime/pull/10" target="_blank" rel="noreferrer">查看最新 Draft PR <span aria-hidden="true">↗</span></a>
+        </div>
+        <p class="truth-note"><strong>公开展示页</strong> · 后端当前经本地 Docker/PostgreSQL 验证，尚未声称公网生产部署。</p>
+      </div>
+
+      <aside class="runtime-card" aria-label="记录的任务执行样例">
+        <div class="card-bar"><span></span><span></span><span></span><b>recorded trace / task-391</b></div>
+        <ol class="trace-list">
+          <li><span class="trace-time">00.000</span><i class="accepted"></i><div><b>ACCEPTED</b><small>task + outbox committed</small></div></li>
+          <li><span class="trace-time">00.031</span><i class="claimed"></i><div><b>CLAIMED</b><small>owner lease acquired</small></div></li>
+          <li><span class="trace-time">00.084</span><i class="model"></i><div><b>MODEL</b><small>decision → calculator</small></div></li>
+          <li><span class="trace-time">00.101</span><i class="tool"></i><div><b>TOOL</b><small>17 × 23 → 391</small></div></li>
+          <li><span class="trace-time">00.147</span><i class="success"></i><div><b>SUCCEEDED</b><small>lease released · evaluation stored</small></div></li>
+        </ol>
+        <div class="trace-footer"><span><i></i> Recorded verification sample</span><strong>147 ms</strong></div>
+      </aside>
+    </section>
+
+    <section class="proof-strip" aria-label="项目验证数据">
+      <div><strong data-fact="tests">56</strong><span>automated tests</span></div>
+      <div><strong data-fact="suites">25</strong><span>test suites</span></div>
+      <div><strong data-fact="ci">PASS</strong><span>Java 17 CI</span></div>
+      <div><strong data-fact="migration">V2</strong><span>Flyway schema</span></div>
+      <div><strong data-fact="database">PG 17</strong><span>verified runtime</span></div>
+    </section>
+
+    <section class="section" id="architecture">
+      <div class="section-heading">
+        <div><p class="section-index">01 / Runtime architecture</p><h2>从请求到反馈的可靠闭环</h2></div>
+        <p>同步 API 只负责可靠接纳任务；耗时、不确定的模型与工具调用由异步 Worker 驱动，并在每个边界留下可查询证据。</p>
+      </div>
+
+      <div class="architecture-board" role="img" aria-label="请求经过 API、Task 与 Outbox、Relay、Worker、Model 与 Tool，最后进入 Evaluation 的架构流程">
+        <div class="arch-node entry"><span>01</span><b>Task API</b><small>idempotent request</small></div>
+        <i class="arch-link"></i>
+        <div class="arch-node storage"><span>02</span><b>Task + Outbox</b><small>one transaction</small></div>
+        <i class="arch-link"></i>
+        <div class="arch-node relay"><span>03</span><b>Relay</b><small>at-least-once wake-up</small></div>
+        <i class="arch-link"></i>
+        <div class="arch-node worker"><span>04</span><b>Worker</b><small>claim · lease · heartbeat</small></div>
+        <i class="arch-link"></i>
+        <div class="arch-node execution"><span>05</span><b>Model / Tool</b><small>bounded agent loop</small></div>
+        <i class="arch-link"></i>
+        <div class="arch-node feedback"><span>06</span><b>Evaluation</b><small>trace · bad case</small></div>
+      </div>
+
+      <div class="decision-grid">
+        <article><p>Delivery</p><h3>先落库，再异步</h3><span>Transactional Outbox 消除“任务写入成功、调度消息丢失”的双写窗口。</span></article>
+        <article><p>Ownership</p><h3>租约，不是猜测</h3><span>owner ID、心跳与过期接管区分健康慢任务和失效 Worker。</span></article>
+        <article><p>Execution</p><h3>Agent 必须有边界</h3><span>最大步骤、wall-clock deadline、有限重试与内容策略限制失控执行。</span></article>
+        <article><p>Feedback</p><h3>失败成为数据</h3><span>模型审计、Trace、确定性评测和 Bad Case 形成可回放反馈链路。</span></article>
+      </div>
+    </section>
+
+    <section class="section evidence-section" id="evidence">
+      <div class="section-heading">
+        <div><p class="section-index">02 / Evidence ledger</p><h2>每个结论，都对应验证</h2></div>
+        <p>页面不是功能清单，而是证据索引。代码、自动化测试、运行实验与已知限制分别记录，避免把设计计划包装成既成事实。</p>
+      </div>
+
+      <div class="evidence-table" role="table" aria-label="能力与验证证据">
+        <div class="evidence-row table-head" role="row"><span>能力</span><span>验证方式</span><span>结果</span></div>
+        <div class="evidence-row" role="row"><span><i class="status-dot"></i>可靠投递</span><span>事务回滚、Relay 租约重投、并发 claim</span><b>VERIFIED</b></div>
+        <div class="evidence-row" role="row"><span><i class="status-dot"></i>Worker 故障接管</span><span>300ms 租约 / 800ms 慢模型 / 50ms 恢复扫描</span><b>1 CALL · 0 RETRY</b></div>
+        <div class="evidence-row" role="row"><span><i class="status-dot"></i>数据库演进</span><span>保留 PostgreSQL 卷原地 baseline 0 → V1 → V2</span><b>NO DATA LOSS</b></div>
+        <div class="evidence-row" role="row"><span><i class="status-dot"></i>工程回归</span><span>Java 21 本机 + Java 17 GitHub Actions</span><b>56 / 56 PASS</b></div>
+        <div class="evidence-row" role="row"><span><i class="status-dot"></i>容器与集群</span><span>Docker rebuild、kind rollout、PVC 与 Pod 自愈</span><b>SINGLE REPLICA</b></div>
+      </div>
+
+      <div class="evidence-actions">
+        <a href="https://github.com/yuyangjungle/agentflow-runtime/actions" target="_blank" rel="noreferrer">GitHub Actions <span>↗</span></a>
+        <a href="https://github.com/yuyangjungle/agentflow-runtime/blob/codex/worker-owner-leases/docs/WORKER_LEASES.md" target="_blank" rel="noreferrer">Worker lease evidence <span>↗</span></a>
+        <a href="project-facts.json" target="_blank">Machine-readable facts <span>↗</span></a>
+      </div>
+    </section>
+
+    <section class="section boundary-section" id="boundaries">
+      <div class="boundary-copy">
+        <p class="section-index">03 / Engineering honesty</p>
+        <h2>知道什么没做，<br>也是架构能力。</h2>
+        <p>当前实现验证了单副本 Runtime 的可靠执行机制和数据库所有权语义，但不借此宣称完整的生产级分布式平台。</p>
+        <a class="text-link" href="https://github.com/yuyangjungle/agentflow-runtime/blob/codex/worker-owner-leases/docs/PROJECT_STATUS.md" target="_blank" rel="noreferrer">阅读完整项目状态 <span>↗</span></a>
+      </div>
+      <div class="boundary-list">
+        <article><span>NOT YET</span><div><h3>跨实例消息基础设施</h3><p>本地唤醒队列仍需替换为 RocketMQ/Kafka，并补充重试主题与 DLQ。</p></div></article>
+        <article><span>NOT CLAIMED</span><div><h3>End-to-end exactly-once</h3><p>状态写入受 fencing 保护；外部工具副作用仍需要幂等键或事务协议。</p></div></article>
+        <article><span>VALIDATED SCOPE</span><div><h3>单副本 Kubernetes</h3><p>已验证 kind、探针、PVC 与 Pod 自愈；未声称多副本生产高可用。</p></div></article>
+      </div>
+    </section>
+
+    <section class="review-section" id="review">
+      <div>
+        <p class="section-index">04 / Independent review</p>
+        <h2>欢迎让另一个模型来挑错。</h2>
+        <p>使用公开页面、仓库代码和结构化事实清单，检查功能声明是否有证据、架构是否自洽、边界是否诚实。</p>
+      </div>
+      <div class="review-actions">
+        <button class="button primary" id="copy-review" type="button">复制 AI 审查提示词</button>
+        <a class="button secondary" href="AI_REVIEW_PROMPT.md" target="_blank">直接查看提示词</a>
+        <span id="copy-status" role="status" aria-live="polite"></span>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div><strong>AgentFlow Runtime</strong><span>Java · Spring Boot · PostgreSQL · Flyway · Docker · Kubernetes</span></div>
+    <p>Built as a verifiable engineering case study. <span id="year"></span></p>
+  </footer>
+  <script src="app.js" defer></script>
+</body>
+</html>

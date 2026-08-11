@@ -8,3 +8,7 @@ data/
 .env.prod
 application-local.yml
 k8s/secret.yaml
+.vercel/
+showcase/.vercel/
+showcase-*.png
+architecture-*.png
