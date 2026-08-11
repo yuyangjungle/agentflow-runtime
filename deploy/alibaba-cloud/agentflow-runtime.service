@@ -1,0 +1,23 @@
+[Unit]
+Description=AgentFlow Runtime
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=agentflow
+Group=agentflow
+WorkingDirectory=/opt/agentflow-runtime
+EnvironmentFile=/etc/agentflow-runtime.env
+ExecStart=/usr/bin/java -XX:MaxRAMPercentage=50.0 -jar /opt/agentflow-runtime/target/agentflow-runtime.jar
+Restart=always
+RestartSec=5
+SuccessExitStatus=143
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

@@ -21,7 +21,10 @@ DNS resolution was unreliable during the timed setup. On the server:
 
 ```bash
 cd /opt/agentflow-runtime
+sudo systemctl stop agentflow-runtime
 mvn -B -DskipTests package
+sudo cp deploy/alibaba-cloud/agentflow-runtime.service /etc/systemd/system/agentflow-runtime.service
+sudo systemctl daemon-reload
 sudo systemctl restart agentflow-runtime
 sudo systemctl reload nginx
 curl --fail http://127.0.0.1/actuator/health
