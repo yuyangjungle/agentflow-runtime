@@ -1,28 +1,32 @@
 # Alibaba Cloud deployment
 
-This deployment targets one Simple Application Server and keeps the public
+This deployment targets one Alibaba Cloud ECS instance in Hangzhou and keeps the public
 surface intentionally small:
 
 - Nginx is the only service bound to the host (`80/tcp`).
-- Spring Boot and PostgreSQL are reachable only on the Compose network.
+- Spring Boot listens on `127.0.0.1:8080`; PostgreSQL listens only locally.
 - `/actuator/health` and `/actuator/info` are public; other actuator endpoints
   are blocked at the gateway.
 - API writes require `X-AgentFlow-Token`; secrets live only in the server-side
-  `.env` file and are never committed.
-- PostgreSQL data is stored in the named `agentflow-postgres-data` volume.
+  systemd environment file and are never committed.
+- PostgreSQL data is stored under the server database volume, not in Git.
 
 The initial interview deployment uses the public IP over HTTP. A custom domain
 and TLS can be added after domain registration/ICP requirements are settled.
 
 ## Start
 
-Place the prebuilt `agentflow-runtime:0.2.0` image on the server, copy this
-directory to `/opt/agentflow`, create `.env` from `.env.example`, then run:
+The live interview deployment currently uses a systemd service because Docker Hub
+DNS resolution was unreliable during the timed setup. On the server:
 
 ```bash
-docker compose up -d
-docker compose ps
+cd /opt/agentflow-runtime
+mvn -B -DskipTests package
+sudo systemctl restart agentflow-runtime
+sudo systemctl reload nginx
 curl --fail http://127.0.0.1/actuator/health
 ```
 
-Do not expose ports `8080` or `5432` in the Alibaba Cloud firewall.
+Do not expose ports `8080` or `5432` in the Alibaba Cloud security group. The
+Docker Compose files remain as reproducible deployment material, but the public
+demo at `http://8.136.32.105/` is the ECS systemd deployment.

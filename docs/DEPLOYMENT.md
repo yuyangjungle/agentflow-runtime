@@ -100,16 +100,16 @@ The single-replica manifests were verified on kind Kubernetes 1.34, including pr
 Secret, non-root/read-only security, PVC persistence, task execution and Pod replacement. The exact
 evidence and cgroup compatibility finding are recorded in [KIND_VALIDATION.md](KIND_VALIDATION.md).
 
-Important limitation: the Kubernetes manifest still uses H2 and the queue remains process-local.
-The PostgreSQL Compose profile proves shared persistence, but neither profile is yet safe for
-multiple Worker replicas, so the manifest deliberately uses one replica.
+Important limitation: the Kubernetes manifest still uses H2 and the wake-up queue remains
+process-local. Worker ownership leases now protect in-flight database writes, but the manifest is
+still single-replica until the cross-instance transport path is replaced and validated.
 
 ## Production evolution
 
 Before horizontal scaling:
 
 1. Replace `LocalTaskQueue` with RocketMQ.
-2. Promote the verified PostgreSQL/Flyway adapter to managed PostgreSQL and add locking.
+2. Promote the verified PostgreSQL/Flyway adapter to managed PostgreSQL and keep owner leases tuned to the production SLO.
 3. Replace `LocalPromptRegistry` with Nacos Prompt Registry.
 4. Route model traffic through Higress/MSE AI Gateway.
 5. Export OpenTelemetry traces and business metrics.

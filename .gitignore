@@ -13,3 +13,5 @@ showcase/.vercel/
 showcase-*.png
 architecture-*.png
 deploy/alibaba-cloud/.env
+output/
+tmp/

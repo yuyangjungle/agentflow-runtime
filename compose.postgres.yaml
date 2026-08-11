@@ -7,7 +7,7 @@ services:
     environment:
       POSTGRES_DB: agentflow
       POSTGRES_USER: agentflow
-      POSTGRES_PASSWORD: ${AGENTFLOW_POSTGRES_PASSWORD:-agentflow-local-password}
+      POSTGRES_PASSWORD: ${AGENTFLOW_POSTGRES_PASSWORD:?Set AGENTFLOW_POSTGRES_PASSWORD}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U agentflow -d agentflow"]
       interval: 2s
@@ -32,7 +32,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/agentflow
       SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
       SPRING_DATASOURCE_USERNAME: agentflow
-      SPRING_DATASOURCE_PASSWORD: ${AGENTFLOW_POSTGRES_PASSWORD:-agentflow-local-password}
+      SPRING_DATASOURCE_PASSWORD: ${AGENTFLOW_POSTGRES_PASSWORD:?Set AGENTFLOW_POSTGRES_PASSWORD}
     read_only: true
     tmpfs:
       - /tmp:size=64m

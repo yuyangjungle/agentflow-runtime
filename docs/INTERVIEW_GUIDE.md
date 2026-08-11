@@ -31,7 +31,7 @@ The in-memory queue is not durable and does not need to be: it is only a wake-up
 
 ### Can the current application scale to multiple replicas?
 
-Not safely end-to-end. Atomic claim already tolerates duplicate deliveries, but H2 is local and startup recovery assumes one active instance. The Kubernetes sample deliberately uses one replica. Horizontal scaling requires a shared database, RocketMQ, and lease-owner/heartbeat based recovery.
+Not as a validated production deployment. Atomic claim tolerates duplicate deliveries and worker ownership leases fence stale in-flight writers, but H2 is local and the wake-up queue remains process-local. The Kubernetes sample deliberately uses one replica. Horizontal scaling still requires a shared database, RocketMQ or Kafka for cross-instance wake-ups, and end-to-end failover tests under multiple Worker replicas.
 
 ### Why keep MockModel after adding Qwen?
 

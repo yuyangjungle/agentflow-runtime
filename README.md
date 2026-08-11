@@ -121,7 +121,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1
 - 工具观察在进入下一轮模型上下文前执行长度与指令覆盖检查，最终答案执行疑似凭证泄漏检查。
 - PostgreSQL 17 已通过 Testcontainers 全链路测试和应用容器重建持久化实验；共享存储不等于多 Worker 副本已安全。
 - Flyway V1 已验证空库迁移、旧 PostgreSQL schema baseline 升级及保留卷数据不丢。
-- Docker Compose 已完成容器构建、首页、健康检查和完整 Demo 回归；共 54 项自动化测试。
+- Docker Compose 已完成容器构建、首页、健康检查和完整 Demo 回归；共 56 项自动化测试。
 - kind Kubernetes 1.34 已完成真实 rollout、PVC、探针、Token、非 root/只读根目录、任务执行与 Pod 自愈验证。
 - GitHub Actions 在 Java 17 上执行测试、打包和容器构建。
 

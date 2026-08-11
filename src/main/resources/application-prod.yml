@@ -18,3 +18,7 @@ info:
     name: AgentFlow Runtime
     version: 0.2.0
     mode: public-demo
+
+agentflow:
+  security:
+    write-token: ${AGENTFLOW_WRITE_TOKEN}
