@@ -95,12 +95,6 @@
       font-size: 14px;
     }
     .links a:hover { border-color: #38bdf8; }
-    .boundary {
-      margin-top: 16px;
-      border-color: #3f2f1b;
-      background: #17120a;
-    }
-    .boundary p { color: #e8c98c; line-height: 1.65; margin: 0; }
     .live {
       margin-top: 16px;
       display: grid;
@@ -128,15 +122,6 @@
       color: #bae6fd;
       font-size: 12px;
     }
-    .demo-script {
-      margin-top: 16px;
-      border: 1px solid #243044;
-      background: #0f1724;
-      border-radius: 8px;
-      padding: 18px;
-    }
-    .demo-script ol { margin: 0; padding-left: 22px; color: #cbd5e1; line-height: 1.8; }
-    .demo-script li::marker { color: #38bdf8; font-weight: 700; }
     code { font-family: "Cascadia Mono", Consolas, monospace; color: #bae6fd; }
     footer { margin-top: 20px; color: #64748b; font-size: 13px; line-height: 1.6; }
     @media (max-width: 900px) {
@@ -205,25 +190,6 @@
       </div>
     </section>
   </div>
-
-  <section class="boundary">
-    <h2>诚实边界</h2>
-    <p>
-      当前是单机公网 Demo，不宣称生产级多副本高可用，也不宣称 exactly-once。
-      真实模型默认未启用，公网演示使用 MockModelClient 保证稳定；通义千问适配边界和 HTTP 契约测试已提供。
-      生产演进方向是共享数据库、RocketMQ / Kafka、Nacos Prompt Registry、Higress / MSE AI Gateway 与多副本故障验证。
-    </p>
-  </section>
-
-  <section class="demo-script">
-    <h2>面试现场怎么讲</h2>
-    <ol>
-      <li>先看右上角 Runtime healthy，说明公网 ECS 上的 Spring Boot 服务真的活着。</li>
-      <li>再讲上面的六段链路：API 接纳任务，Task + Outbox 同事务落库，Relay 投递，Worker 抢占，Model / Tool 执行，Evaluation 沉淀反馈。</li>
-      <li>然后看下面实时面板：Prompt Registry、Outbox、Bad Cases 都来自真实后端 API，不是写死截图。</li>
-      <li>最后主动讲诚实边界：公网不开放写 token，不把它包装成生产级 exactly-once 或多副本高可用。</li>
-    </ol>
-  </section>
 
   <div class="live" aria-label="live backend data">
     <section class="panel">
