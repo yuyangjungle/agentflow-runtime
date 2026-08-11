@@ -41,7 +41,11 @@ public class AgentWorker {
     private final TimedExecution timedExecution;
     private final WorkerExecutionPool workerPool;
     private final RuntimeMetrics metrics;
+    private final ModelCallAuditRepository modelCallAuditRepository;
+    private final AgentContentPolicy contentPolicy;
     private final int dispatchBatchSize;
+    private final long modelRetryBaseDelayMs;
+    private final long modelRetryMaxDelayMs;
     private final TransactionTemplate transactions;
     private final Clock clock = Clock.systemUTC();
 
@@ -50,8 +54,12 @@ public class AgentWorker {
                        ModelClient modelClient, TaskEvaluator evaluator,
                        OutboxRepository outboxRepository, TimedExecution timedExecution,
                        WorkerExecutionPool workerPool, RuntimeMetrics metrics,
+                       ModelCallAuditRepository modelCallAuditRepository,
+                       AgentContentPolicy contentPolicy,
                        PlatformTransactionManager transactionManager,
-                       @Value("${agentflow.worker.dispatch-batch-size:32}") int dispatchBatchSize) {
+                       @Value("${agentflow.worker.dispatch-batch-size:32}") int dispatchBatchSize,
+                       @Value("${agentflow.model.retry-base-delay-ms:250}") long modelRetryBaseDelayMs,
+                       @Value("${agentflow.model.retry-max-delay-ms:5000}") long modelRetryMaxDelayMs) {
         this.taskQueue = taskQueue;
         this.taskRepository = taskRepository;
         this.stepRepository = stepRepository;
@@ -62,10 +70,15 @@ public class AgentWorker {
         this.timedExecution = timedExecution;
         this.workerPool = workerPool;
         this.metrics = metrics;
-        if (dispatchBatchSize < 1) {
-            throw new IllegalArgumentException("Worker dispatch batch size must be positive");
+        this.modelCallAuditRepository = modelCallAuditRepository;
+        this.contentPolicy = contentPolicy;
+        if (dispatchBatchSize < 1 || modelRetryBaseDelayMs < 1
+                || modelRetryMaxDelayMs < modelRetryBaseDelayMs) {
+            throw new IllegalArgumentException("Worker batch size and model retry delays are invalid");
         }
         this.dispatchBatchSize = dispatchBatchSize;
+        this.modelRetryBaseDelayMs = modelRetryBaseDelayMs;
+        this.modelRetryMaxDelayMs = modelRetryMaxDelayMs;
         this.transactions = new TransactionTemplate(transactionManager);
     }
 
@@ -101,10 +114,12 @@ public class AgentWorker {
 
         Instant deadline = task.createdAt().plusSeconds(task.timeoutSeconds());
         Instant started = clock.instant();
+        Instant modelStarted = started;
         String toolName = null;
-        List<ToolObservation> observations = successfulObservations(taskId);
+        List<ToolObservation> observations = new ArrayList<>();
 
         try {
+            observations.addAll(successfulObservations(taskId));
             while (true) {
                 transactions.executeWithoutResult(ignored -> {
                     task.transitionTo(TaskStatus.WAITING_MODEL, clock.instant());
@@ -112,15 +127,22 @@ public class AgentWorker {
                 });
                 Duration modelBudget = remaining(deadline);
                 List<ToolObservation> decisionContext = List.copyOf(observations);
-                AgentDecision decision = timedExecution.call("model decision", modelBudget,
-                        () -> modelClient.decide(task.goal(), decisionContext,
+                modelStarted = clock.instant();
+                ModelCallResult modelCall = timedExecution.call("model decision", modelBudget,
+                        () -> modelClient.decideWithUsage(task.goal(), decisionContext,
                                 task.promptVersion(), modelBudget));
+                Duration modelDuration = Duration.between(modelStarted, clock.instant());
+                recordModelSuccess(task, modelCall, modelDuration);
+                AgentDecision decision = modelCall.decision();
                 metrics.agentDecision(decision.type().name().toLowerCase());
+                metrics.modelCall(modelClient.name(), "succeeded", modelDuration,
+                        modelCall.usage(), null);
 
                 if (decision.type() == AgentDecision.Type.FINAL) {
+                    String safeAnswer = contentPolicy.validateFinalAnswer(decision.answer());
                     transactions.executeWithoutResult(ignored -> {
                         task.transitionTo(TaskStatus.RUNNING, clock.instant());
-                        task.complete(decision.answer(), clock.instant());
+                        task.complete(safeAnswer, clock.instant());
                         taskRepository.update(task);
                         evaluator.evaluate(task);
                     });
@@ -146,16 +168,36 @@ public class AgentWorker {
                 started = clock.instant();
                 String toolOutput = timedExecution.call("tool execution", remaining(deadline),
                         () -> toolRegistry.required(selectedTool).execute(toolInput));
+                String safeToolOutput = contentPolicy.validateObservation(toolOutput);
                 Instant toolStarted = started;
                 transactions.executeWithoutResult(ignored -> {
                     task.advanceStep(clock.instant());
-                    stepRepository.insert(toolStep(task, selectedTool, toolInput, toolOutput,
+                    stepRepository.insert(toolStep(task, selectedTool, toolInput, safeToolOutput,
                             "SUCCEEDED", toolStarted));
                     task.transitionTo(TaskStatus.RUNNING, clock.instant());
                     taskRepository.update(task);
                 });
-                observations.add(new ToolObservation(selectedTool, toolInput, toolOutput));
+                observations.add(new ToolObservation(selectedTool, toolInput, safeToolOutput));
                 metrics.toolCompleted(selectedTool);
+            }
+        } catch (ModelClientException exception) {
+            Duration duration = Duration.between(modelStarted, clock.instant());
+            recordModelFailure(task, exception, duration);
+            metrics.modelCall(modelClient.name(), "failed", duration, ModelUsage.unknown(), exception.code());
+            if (exception.retryable()) {
+                Duration retryDelay = modelRetryDelay(task.retryCount());
+                TaskStatus outcome = transactions.execute(
+                        ignored -> retryOrFail(task, exception.code(), retryDelay));
+                if (outcome == TaskStatus.QUEUED) {
+                    metrics.taskRetried();
+                } else {
+                    metrics.taskCompleted("failed", Duration.between(task.createdAt(), clock.instant()));
+                }
+            } else {
+                log.warn("Permanent model failure code={} httpStatus={}",
+                        exception.code(), exception.httpStatus());
+                failPermanently(taskId, null, modelStarted, exception.code(),
+                        new IllegalStateException(exception.code()));
             }
         } catch (TemporaryExecutionException exception) {
             String failedTool = toolName;
@@ -174,6 +216,8 @@ public class AgentWorker {
             failPermanently(taskId, toolName, started, "TASK_TIMEOUT", exception);
         } catch (StepBudgetExceededException exception) {
             failPermanently(taskId, toolName, started, "STEP_BUDGET_EXCEEDED", exception);
+        } catch (ContentPolicyViolationException exception) {
+            failPermanently(taskId, toolName, started, "CONTENT_POLICY_VIOLATION", exception);
         } catch (RuntimeException exception) {
             failPermanently(taskId, toolName, started, "UNEXPECTED_WORKER_ERROR", exception);
         }
@@ -185,8 +229,28 @@ public class AgentWorker {
                 .filter(step -> step.actionType() == TaskActionType.TOOL)
                 .filter(step -> "SUCCEEDED".equals(step.status()))
                 .forEach(step -> observations.add(
-                        new ToolObservation(step.toolName(), step.inputSummary(), step.outputSummary())));
+                        new ToolObservation(step.toolName(), step.inputSummary(),
+                                contentPolicy.validateObservation(step.outputSummary()))));
         return observations;
+    }
+
+    private void recordModelSuccess(AgentTask task, ModelCallResult call, Duration duration) {
+        ModelUsage usage = call.usage();
+        transactions.executeWithoutResult(ignored -> modelCallAuditRepository.insert(new ModelCallAudit(
+                UUID.randomUUID().toString(), task.taskId(), modelClient.name(), "SUCCEEDED",
+                call.decision().type().name(), usage.promptTokens(), usage.completionTokens(),
+                usage.totalTokens(), Math.max(0, duration.toMillis()), null, false, clock.instant())));
+    }
+
+    private void recordModelFailure(AgentTask task, ModelClientException exception, Duration duration) {
+        try {
+            transactions.executeWithoutResult(ignored -> modelCallAuditRepository.insert(new ModelCallAudit(
+                    UUID.randomUUID().toString(), task.taskId(), modelClient.name(), "FAILED", null,
+                    0, 0, 0, Math.max(0, duration.toMillis()), exception.code(), exception.retryable(),
+                    clock.instant())));
+        } catch (RuntimeException auditFailure) {
+            log.error("Could not persist failed model-call audit code={}", exception.code(), auditFailure);
+        }
     }
 
     private AgentTask claim(String taskId) {
@@ -217,13 +281,18 @@ public class AgentWorker {
     }
 
     private TaskStatus retryOrFail(AgentTask task, String errorCode) {
+        return retryOrFail(task, errorCode, Duration.ZERO);
+    }
+
+    private TaskStatus retryOrFail(AgentTask task, String errorCode, Duration retryDelay) {
         if (task.retryCount() < task.maxRetries()) {
             task.recordRetry(errorCode, clock.instant());
             taskRepository.update(task);
             task.transitionTo(TaskStatus.QUEUED, clock.instant());
             taskRepository.update(task);
-            outboxRepository.appendTaskDispatch(task.taskId(), clock.instant());
-            log.warn("Task scheduled for retry code={} retry={}", errorCode, task.retryCount());
+            outboxRepository.appendTaskDispatch(task.taskId(), clock.instant().plus(retryDelay));
+            log.warn("Task scheduled for retry code={} retry={} delayMs={}",
+                    errorCode, task.retryCount(), retryDelay.toMillis());
         } else {
             task.fail(errorCode, clock.instant());
             taskRepository.update(task);
@@ -231,6 +300,18 @@ public class AgentWorker {
             log.error("Task failed permanently code={}", errorCode);
         }
         return task.status();
+    }
+
+    private Duration modelRetryDelay(int completedRetries) {
+        int shift = Math.min(completedRetries, 20);
+        long multiplier = 1L << shift;
+        long delay;
+        try {
+            delay = Math.multiplyExact(modelRetryBaseDelayMs, multiplier);
+        } catch (ArithmeticException ignored) {
+            delay = modelRetryMaxDelayMs;
+        }
+        return Duration.ofMillis(Math.min(delay, modelRetryMaxDelayMs));
     }
 
     private void failPermanently(String taskId, String toolName, Instant started,

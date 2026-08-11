@@ -4,7 +4,7 @@
 
 你现在可以诚实地说：
 
-> 我实现了一个 Java/Spring Boot Agent 长任务运行时。任务与 Outbox 同事务落库，Relay 至少一次投递，Worker 原子 claim；运行层用有界的模型决策—工具—观察循环处理复合目标，并持久化 trace、评测和 Bad Case。我用 48 项测试、Docker 强杀、三轮前后压测、kind Pod 自愈/PVC 存续和千问 HTTP 契约测试验证。当前仍是单副本 H2、本地唤醒队列；没有把它包装成 RocketMQ/ACK 生产平台，也没有伪称真实千问调用成功。
+> 我实现了一个 Java/Spring Boot Agent 长任务运行时。任务与 Outbox 同事务落库，Relay 至少一次投递，Worker 原子 claim；运行层用有界的模型决策—工具—观察循环处理复合目标，并持久化 trace、评测和 Bad Case。模型侧区分可重试/永久错误，记录延迟和 token，并对不可信工具观察做基础策略检查。我用 52 项测试、Docker 强杀、三轮前后压测、kind Pod 自愈/PVC 存续和千问 HTTP 契约测试验证。当前仍是单副本 H2、本地唤醒队列；没有把它包装成 RocketMQ/ACK 生产平台，也没有伪称真实千问调用成功。
 
 ## 已验证事实
 
@@ -16,7 +16,7 @@
 | 可观测 | Prometheus 任务、完成耗时、Worker、Outbox、Agent 决策/工具/预算指标 | 尚未接集中 Prometheus/Grafana/OTel Collector |
 | Kubernetes | kind K8s 1.34 rollout、PVC Bound、探针、401、非 root/只读根、删除 Pod 后数据仍在 | 单节点单副本，不是 ACK、多节点或无停机高可用 |
 | 千问 | OpenAI-compatible Bearer、JSON output、观察上下文、白名单、非法 JSON、超时契约测试 | 工作区无 Key；live smoke 明确为 SKIPPED |
-| 自动化 | 48 tests / 20 suites / 0 failures / 0 errors / 0 skipped | GitHub CI 仍以各层草稿 PR 独立复验 |
+| 自动化 | 52 tests / 22 suites / 0 failures / 0 errors / 0 skipped | GitHub CI 仍以各层草稿 PR 独立复验 |
 
 ## 面试前 60 分钟顺序
 
@@ -96,7 +96,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1
 
 ## GitHub 状态
 
-最终代码分支：`codex/agent-loop-qwen-contract`。
+最终代码分支：`codex/model-governance`。
 
 草稿 PR 是有依赖的堆叠，不要逆序合并：
 
@@ -106,5 +106,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\demo.ps1
 4. PR #4 `codex/performance-observability`
 5. PR #5 `codex/kubernetes-runbook`
 6. PR #6 `codex/agent-loop-qwen-contract`
+7. PR #7 `codex/model-governance`
 
 本次自动工作没有合并任何 PR。你审核后再决定是否按顺序合并；面试前可直接展示最终分支和各 PR 的验证记录。

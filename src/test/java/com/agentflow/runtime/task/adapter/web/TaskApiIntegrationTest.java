@@ -59,6 +59,16 @@ class TaskApiIntegrationTest {
                 .jsonPath("$[0].toolName").isEqualTo("weather")
                 .jsonPath("$[0].status").isEqualTo("SUCCEEDED");
 
+        client.get().uri("/api/v1/tasks/{taskId}/model-calls", created.taskId())
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$[0].modelName").isEqualTo("mock-model")
+                .jsonPath("$[0].outcome").isEqualTo("SUCCEEDED")
+                .jsonPath("$[0].decisionType").isEqualTo("TOOL")
+                .jsonPath("$[1].decisionType").isEqualTo("FINAL")
+                .jsonPath("$[1].totalTokens").isEqualTo(0);
+
         client.get().uri("/api/v1/tasks/{taskId}/evaluation", created.taskId())
                 .exchange()
                 .expectStatus().isOk()
