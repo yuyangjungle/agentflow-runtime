@@ -5,6 +5,9 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 
+import static com.agentflow.runtime.persistence.JdbcTime.instant;
+import static com.agentflow.runtime.persistence.JdbcTime.timestamp;
+
 @Repository
 public class JdbcModelCallAuditRepository implements ModelCallAuditRepository {
 
@@ -24,7 +27,7 @@ public class JdbcModelCallAuditRepository implements ModelCallAuditRepository {
                 """, audit.callId(), audit.taskId(), audit.modelName(), audit.outcome(),
                 audit.decisionType(), audit.promptTokens(), audit.completionTokens(),
                 audit.totalTokens(), audit.durationMs(), audit.errorCode(), audit.retryable(),
-                audit.createdAt());
+                timestamp(audit.createdAt()));
         return audit;
     }
 
@@ -41,6 +44,6 @@ public class JdbcModelCallAuditRepository implements ModelCallAuditRepository {
                 rs.getString("outcome"), rs.getString("decision_type"), rs.getInt("prompt_tokens"),
                 rs.getInt("completion_tokens"), rs.getInt("total_tokens"), rs.getLong("duration_ms"),
                 rs.getString("error_code"), rs.getBoolean("retryable"),
-                rs.getObject("created_at", java.time.Instant.class)), taskId);
+                instant(rs, "created_at")), taskId);
     }
 }
