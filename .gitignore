@@ -12,3 +12,4 @@ k8s/secret.yaml
 showcase/.vercel/
 showcase-*.png
 architecture-*.png
+deploy/alibaba-cloud/.env

@@ -21,7 +21,6 @@
       background: linear-gradient(145deg, #111827, #0c111c); }
     article h2 { margin-top: 0; font-size: 18px; }
     article p { color: #95a2b8; line-height: 1.55; }
-    code { color: #93c5fd; }
     nav { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
     a { color: #dbeafe; text-decoration: none; padding: 11px 15px; border: 1px solid #334155; border-radius: 10px; }
     a:hover { border-color: #38bdf8; }
@@ -32,7 +31,7 @@
 <main>
   <div class="eyebrow">Observable agent infrastructure</div>
   <h1>AgentFlow Runtime</h1>
-  <p class="lead">一个面向长任务的最小 Agent 运行、调度与反馈平台：Transactional Outbox 可靠投递、原子抢占、重启恢复、工具调用、Trace、自动评测和 Bad Case 数据闭环。</p>
+  <p class="lead">一个面向长任务的最小 Agent 运行、调度与反馈平台：包含 Transactional Outbox 可靠投递、原子抢占、重启恢复、工具调用、Trace、自动评测和 Bad Case 数据闭环。</p>
   <div class="status"><span id="dot" class="dot"></span><span id="health">正在检查 Runtime 状态…</span></div>
 
   <section class="grid">
@@ -46,12 +45,11 @@
     <a href="/api/v1/prompts">Prompt Registry</a>
     <a href="/api/v1/bad-cases">Bad Cases</a>
     <a href="/api/v1/runtime/outbox">Outbox Metrics</a>
-    <a href="/actuator/prometheus">Prometheus</a>
     <a href="https://github.com/yuyangjungle/agentflow-runtime">GitHub</a>
     <a href="https://github.com/yuyangjungle/agentflow-runtime/blob/main/docs/openapi.yaml">OpenAPI</a>
   </nav>
 
-  <footer>Java 17 · Spring Boot · PostgreSQL · Flyway · Kubernetes · 54 automated tests</footer>
+  <footer>Java 17 · Spring Boot · PostgreSQL · Flyway · Docker · Kubernetes · 56 automated tests</footer>
 </main>
 <script>
   fetch('/actuator/health').then(response => response.json()).then(data => {
