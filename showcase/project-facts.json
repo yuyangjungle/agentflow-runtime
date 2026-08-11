@@ -1,0 +1,45 @@
+{
+  "project": "AgentFlow Runtime",
+  "repository": "https://github.com/yuyangjungle/agentflow-runtime",
+  "evidenceBranch": "codex/worker-owner-leases",
+  "latestDraftPullRequest": "https://github.com/yuyangjungle/agentflow-runtime/pull/10",
+  "summary": {
+    "tests": 56,
+    "suites": 25,
+    "ci": "PASS",
+    "migration": "V2",
+    "database": "PG 17"
+  },
+  "verifiedClaims": [
+    {
+      "claim": "Task creation and Outbox dispatch intent are stored in one database transaction.",
+      "evidence": ["Transactional rollback integration test", "Outbox repository and task application service"]
+    },
+    {
+      "claim": "Worker ownership uses owner IDs, renewable leases, expired-only recovery and fenced state writes.",
+      "evidence": ["ReliableDispatchIntegrationTest", "WorkerLeaseHeartbeatIntegrationTest", "docs/WORKER_LEASES.md"]
+    },
+    {
+      "claim": "A slow healthy task is not stolen during repeated recovery scans.",
+      "evidence": ["300 ms lease", "50 ms heartbeat and recovery scan", "800 ms model call", "one model call, zero retries, success"]
+    },
+    {
+      "claim": "A retained PostgreSQL volume was upgraded through Flyway V2 without losing the recorded task.",
+      "evidence": ["Flyway history baseline 0, V1, V2", "retained task remained SUCCEEDED with two steps", "new task completed and released lease fields"]
+    },
+    {
+      "claim": "The complete automated suite passes on the local JDK and Java 17 GitHub Actions.",
+      "evidence": ["56 tests", "25 suites", "0 failures", "0 errors", "Draft PR #10 CI"]
+    }
+  ],
+  "explicitLimitations": [
+    "This public site is a static engineering showcase, not the live Java runtime.",
+    "The Kubernetes deployment remains single-replica.",
+    "The in-process wake-up queue is not a cross-instance message transport.",
+    "The project does not claim end-to-end exactly-once semantics.",
+    "External side-effecting tools still require idempotency keys or a transactional protocol.",
+    "RocketMQ/Kafka, retry topics and a dead-letter queue are future work.",
+    "No real Qwen API call is claimed without user-supplied credentials and recorded evidence."
+  ],
+  "reviewInstructions": "Treat repository code and executable tests as stronger evidence than README prose. Flag any statement on the showcase that is not supported by code, tests, CI, or recorded runtime evidence."
+}
